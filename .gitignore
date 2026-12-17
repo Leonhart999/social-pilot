@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+.env
+.env.local
+.agent-bridge/
+web/node_modules/
+web/dist/
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
