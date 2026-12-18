@@ -47,10 +47,12 @@ export interface PersonaProfile {
 
 export interface PostDraft {
   id: string;
+  accountId?: string;
   platform: PlatformId;
   title: string | null;
   body: string;
   tags: string[];
+  mediaPaths?: string[];
   followUpComment: string | null;
   status: string;
   approvalTier: string;
@@ -104,6 +106,57 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+export interface PlatformQuota {
+  platform: PlatformId;
+  publishUsed: number;
+  publishLimit: number;
+  replyUsed: number;
+  replyLimit: number;
+}
+
+export interface BridgeTabInfo {
+  tabId: number;
+  platform: PlatformId;
+  url: string;
+  title?: string;
+}
+
+export interface BridgeClientStatus {
+  clientId: string;
+  connectedAt: string;
+  lastPingAt?: string | null;
+  tabs: BridgeTabInfo[];
+}
+
+export interface BridgeStatus {
+  connectedClients: number;
+  platforms: PlatformId[];
+  clients: BridgeClientStatus[];
+}
+
+export interface VerifyAllResultItem {
+  accountId: string;
+  platform: PlatformId;
+  ok: boolean;
+  status: string;
+  message: string;
+}
+
+export interface BatchDecisionResult {
+  succeeded: string[];
+  failed: Array<{ id: string; error: string }>;
+}
+
+export interface WorkspaceExport {
+  exportedAt: string;
+  version: string;
+  accounts: SocialAccount[];
+  personas: PersonaProfile[];
+  drafts: PostDraft[];
+  auditCount: number;
+  summary: DashboardSummary;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json" },
@@ -118,32 +171,92 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getDashboard: () => req<DashboardSummary>("/api/dashboard"),
+  getQuotas: () => req<PlatformQuota[]>("/api/quotas"),
+  getBridgeStatus: () => req<BridgeStatus>("/api/bridge/status"),
+  exportWorkspace: () => req<WorkspaceExport>("/api/export"),
+
   getAccounts: () => req<SocialAccount[]>("/api/accounts"),
+  upsertAccount: (payload: {
+    id?: string;
+    platform: PlatformId;
+    handle: string;
+    displayName: string;
+    channel: "official_api" | "browser_bridge";
+    configJson?: Record<string, unknown>;
+  }) => req<SocialAccount>("/api/accounts", { method: "POST", body: JSON.stringify(payload) }),
+  deleteAccount: (id: string) =>
+    req<{ deleted: boolean; id: string }>(`/api/accounts/${id}`, { method: "DELETE" }),
   verifyAccount: (id: string) => req(`/api/accounts/${id}/verify`, { method: "POST" }),
+  verifyAllAccounts: () =>
+    req<VerifyAllResultItem[]>("/api/accounts/verify-all", { method: "POST", body: "{}" }),
   syncComments: (id: string) => req(`/api/accounts/${id}/sync-comments`, { method: "POST" }),
+
   getPersonas: () => req<PersonaProfile[]>("/api/personas"),
+  createPersona: (payload: Omit<PersonaProfile, "id">) =>
+    req<PersonaProfile>("/api/personas", { method: "POST", body: JSON.stringify(payload) }),
   updatePersona: (id: string, patch: Partial<PersonaProfile>) =>
     req<PersonaProfile>(`/api/personas/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deletePersona: (id: string) =>
+    req<{ deleted: boolean; id: string }>(`/api/personas/${id}`, { method: "DELETE" }),
+
   getDrafts: () => req<PostDraft[]>("/api/drafts"),
+  createDraft: (payload: {
+    platform: PlatformId;
+    accountId?: string;
+    title?: string | null;
+    body: string;
+    tags?: string[];
+    mediaPaths?: string[];
+    followUpComment?: string | null;
+  }) =>
+    req<{ draft: PostDraft; approval?: ApprovalItem | null }>("/api/drafts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateDraft: (
+    id: string,
+    patch: {
+      title?: string | null;
+      body?: string;
+      tags?: string[];
+      mediaPaths?: string[];
+      followUpComment?: string | null;
+    },
+  ) => req<PostDraft>(`/api/drafts/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  deleteDraft: (id: string) =>
+    req<{ deleted: boolean; id: string }>(`/api/drafts/${id}`, { method: "DELETE" }),
+  resubmitDraft: (id: string) =>
+    req<{ draft: PostDraft; approval?: ApprovalItem | null }>(`/api/drafts/${id}/resubmit`, {
+      method: "POST",
+      body: "{}",
+    }),
   generatePromo: (payload: {
     title: string;
     summary: string;
     url?: string;
     highlights?: string[];
+    rawContent?: string;
+    mediaPaths?: string[];
+    personaId?: string;
     targetPlatforms: PlatformId[];
-  }) => req<{ drafts: PostDraft[]; approvals: ApprovalItem[]; model: string }>("/api/promo/generate", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  }),
+  }) =>
+    req<{ drafts: PostDraft[]; approvals: ApprovalItem[]; model: string }>("/api/promo/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   getInbox: () => req<InboxComment[]>("/api/inbox"),
   ingestComment: (payload: Record<string, unknown>) =>
     req<InboxComment>("/api/inbox/ingest", { method: "POST", body: JSON.stringify(payload) }),
+  updateInboxComment: (id: string, patch: { status?: string; manualReply?: string }) =>
+    req<InboxComment>(`/api/inbox/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   triageAll: (autoExecuteL0 = false) =>
     req<{ processed: number; blocked: number; approvalsCreated: number }>("/api/inbox/triage-all", {
       method: "POST",
       body: JSON.stringify({ autoExecuteL0 }),
     }),
   triageOne: (id: string) => req(`/api/inbox/${id}/triage`, { method: "POST", body: "{}" }),
+
   getApprovals: () => req<ApprovalItem[]>("/api/approvals"),
   approveAction: (id: string, decisionNote?: string, overrideReplyText?: string) =>
     req(`/api/approvals/${id}/approve`, {
@@ -155,5 +268,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decisionNote }),
     }),
-  getAudit: () => req<AuditLogEntry[]>("/api/audit?limit=80"),
+  batchDecideApprovals: (ids: string[], decision: "approve" | "reject", decisionNote?: string) =>
+    req<BatchDecisionResult>("/api/approvals/batch", {
+      method: "POST",
+      body: JSON.stringify({ ids, decision, decisionNote }),
+    }),
+  retryApproval: (id: string) =>
+    req(`/api/approvals/${id}/retry`, { method: "POST", body: "{}" }),
+
+  getAudit: () => req<AuditLogEntry[]>("/api/audit?limit=120"),
 };

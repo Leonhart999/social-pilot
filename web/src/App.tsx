@@ -3,31 +3,67 @@ import {
   api,
   type ApprovalItem,
   type AuditLogEntry,
+  type BridgeStatus,
   type DashboardSummary,
   type InboxComment,
   type PersonaProfile,
   type PlatformId,
+  type PlatformQuota,
   type PostDraft,
   type SocialAccount,
 } from "./api";
+import { AccountModal, type AccountModalSavePayload } from "./components/AccountModal";
+import { ApprovalsView } from "./components/ApprovalsView";
+import { CommandPalette, type CommandItem } from "./components/CommandPalette";
+import {
+  DraftEditorModal,
+  type DraftCreatePayload,
+  type DraftSavePatch,
+} from "./components/DraftEditorModal";
+import { InboxView } from "./components/InboxView";
+import { OverviewView } from "./components/OverviewView";
 import { PlatformModuleView } from "./components/PlatformModuleView";
+import { PromoStudioView } from "./components/PromoStudioView";
+import { QuickGuideDrawer } from "./components/QuickGuideDrawer";
+import { SettingsView } from "./components/SettingsView";
 import { type Locale, MESSAGES, translateStatus } from "./i18n";
 import { ALL_PLATFORMS, Icons, PLATFORM_META, PlatformIcon } from "./platforms";
 
 type WorkspaceTab = "overview" | "promo" | "inbox" | "approvals" | "settings";
+type ThemeMode = "light" | "dark" | "system";
+type DensityMode = "compact" | "comfortable";
 
 type ActiveView =
   | { kind: "workspace"; tab: WorkspaceTab }
   | { kind: "platform"; platform: PlatformId };
 
-function getInitialTheme(): "light" | "dark" {
+declare global {
+  interface Window {
+    socialPilotDesktop?: {
+      runtime: string;
+      getInfo?: () => Promise<Record<string, unknown>>;
+      openExternal?: (url: string) => Promise<void>;
+      copyText?: (text: string) => Promise<void>;
+    };
+  }
+}
+
+function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem("social-pilot-theme");
-    if (saved === "light" || saved === "dark") return saved;
+    if (saved === "light" || saved === "dark" || saved === "system") return saved;
   } catch {
     // ignore storage errors
   }
-  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+  return "system";
+}
+
+function resolveTheme(mode: ThemeMode): "light" | "dark" {
+  if (mode === "light" || mode === "dark") return mode;
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches
+  ) {
     return "dark";
   }
   return "light";
@@ -43,71 +79,131 @@ function getInitialLocale(): Locale {
   return "zh";
 }
 
+function getInitialDensity(): DensityMode {
+  try {
+    const saved = localStorage.getItem("social-pilot-density");
+    if (saved === "compact" || saved === "comfortable") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "compact";
+}
+
+function getInitialSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem("social-pilot-sidebar-collapsed") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
-  const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(getInitialTheme);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
+    resolveTheme(getInitialTheme())
+  );
   const [locale, setLocale] = useState<Locale>(getInitialLocale);
+  const [density, setDensity] = useState<DensityMode>(getInitialDensity);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    getInitialSidebarCollapsed
+  );
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   const t = MESSAGES[locale];
+  const isZh = locale === "zh";
 
   const [view, setView] = useState<ActiveView>({ kind: "workspace", tab: "overview" });
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [personas, setPersonas] = useState<PersonaProfile[]>([]);
   const [drafts, setDrafts] = useState<PostDraft[]>([]);
   const [inbox, setInbox] = useState<InboxComment[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [audit, setAudit] = useState<AuditLogEntry[]>([]);
-  const [personaDraft, setPersonaDraft] = useState<PersonaProfile | null>(null);
+  const [quotas, setQuotas] = useState<PlatformQuota[]>([]);
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null);
+
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copiedMcp, setCopiedMcp] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const busy = busyKey !== null;
 
-  // Cross-platform filters for Inbox & Approvals
-  const [inboxFilter, setInboxFilter] = useState<PlatformId | "all">("all");
-  const [approvalFilter, setApprovalFilter] = useState<PlatformId | "all">("all");
-
-  // Promo form state
-  const [promoTitle, setPromoTitle] = useState(() => MESSAGES[getInitialLocale()].defaultPromoTitle);
-  const [promoSummary, setPromoSummary] = useState(
-    () => MESSAGES[getInitialLocale()].defaultPromoSummary
-  );
-  const [promoUrl, setPromoUrl] = useState("https://github.com/Leonhart999/social-pilot");
-  const [promoHighlights, setPromoHighlights] = useState(
-    () => MESSAGES[getInitialLocale()].defaultPromoHighlights
-  );
-  const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformId[]>([
-    "x",
-    "xiaohongshu",
-    "zhihu",
-    "wechat_mp",
-  ]);
-
-  // Comment simulation state
-  const [simCommentText, setSimCommentText] = useState(
-    () => MESSAGES[getInitialLocale()].defaultSimComment
-  );
-  const [simPlatform, setSimPlatform] = useState<PlatformId>("xiaohongshu");
   const [replyOverrides, setReplyOverrides] = useState<Record<string, string>>({});
+  const [promoInitialPlatform, setPromoInitialPlatform] = useState<PlatformId | null>(null);
+
+  // Overlay states
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [accountModalState, setAccountModalState] = useState<{
+    open: boolean;
+    account?: SocialAccount | null;
+    defaultPlatform?: PlatformId;
+  }>({ open: false });
+  const [draftModalState, setDraftModalState] = useState<{
+    open: boolean;
+    draft?: PostDraft | null;
+    defaultPlatform?: PlatformId;
+  }>({ open: false });
+
+  // Flicker-free theme application (CC-Switch .theme-switching guard)
+  const applyThemeWithGuard = useCallback((nextResolved: "light" | "dark") => {
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.setAttribute("data-theme", nextResolved);
+    setResolvedTheme(nextResolved);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("theme-switching");
+      });
+    });
+  }, []);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
+    applyThemeWithGuard(resolveTheme(themeMode));
     try {
-      localStorage.setItem("social-pilot-theme", theme);
+      localStorage.setItem("social-pilot-theme", themeMode);
     } catch {
-      // ignore storage errors
+      // ignore
     }
-  }, [theme]);
+    if (themeMode !== "system" || typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = (e: MediaQueryListEvent) =>
+      applyThemeWithGuard(e.matches ? "dark" : "light");
+    mq.addEventListener("change", listener);
+    return () => mq.removeEventListener("change", listener);
+  }, [themeMode, applyThemeWithGuard]);
 
   useEffect(() => {
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
     try {
       localStorage.setItem("social-pilot-locale", locale);
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [locale]);
 
+  useEffect(() => {
+    document.documentElement.setAttribute("data-density", density);
+    try {
+      localStorage.setItem("social-pilot-density", density);
+    } catch {
+      // ignore
+    }
+  }, [density]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "social-pilot-sidebar-collapsed",
+        sidebarCollapsed ? "1" : "0"
+      );
+    } catch {
+      // ignore
+    }
+  }, [sidebarCollapsed]);
+
   const refreshAll = useCallback(async () => {
     try {
-      const [sum, accs, drs, cmt, appr, aud, pers] = await Promise.all([
+      const [sum, accs, drs, cmt, appr, aud, pers, qts, bridge] = await Promise.all([
         api.getDashboard(),
         api.getAccounts(),
         api.getDrafts(),
@@ -115,6 +211,8 @@ export function App() {
         api.getApprovals(),
         api.getAudit(),
         api.getPersonas(),
+        api.getQuotas().catch(() => [] as PlatformQuota[]),
+        api.getBridgeStatus().catch(() => null as BridgeStatus | null),
       ]);
       setSummary(sum);
       setAccounts(accs);
@@ -122,11 +220,14 @@ export function App() {
       setInbox(cmt);
       setApprovals(appr);
       setAudit(aud);
-      if (pers[0]) {
-        setPersonaDraft((prev) => prev ?? pers[0]);
-      }
+      setPersonas(pers);
+      setQuotas(qts);
+      setBridgeStatus(bridge);
     } catch (err) {
-      setNotice({ text: err instanceof Error ? err.message : String(err), isError: true });
+      setNotice({
+        text: err instanceof Error ? err.message : String(err),
+        isError: true,
+      });
     }
   }, []);
 
@@ -134,25 +235,84 @@ export function App() {
     void refreshAll();
   }, [refreshAll]);
 
-  const runAction = async (fn: () => Promise<string>) => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      const msg = await fn();
-      setNotice({ text: msg });
-      await refreshAll();
-    } catch (err) {
-      setNotice({ text: err instanceof Error ? err.message : String(err), isError: true });
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Global keyboard shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+B)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdkOpen((open) => !open);
+      } else if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "b"
+      ) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA") {
+          e.preventDefault();
+          setSidebarCollapsed((c) => !c);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
-  const togglePromoPlatform = (p: PlatformId) => {
-    setSelectedPlatforms((prev) =>
-      prev.includes(p) ? prev.filter((item) => item !== p) : [...prev, p]
-    );
-  };
+  const runAction = useCallback(
+    async (fn: () => Promise<string>, key = "global") => {
+      setBusyKey(key);
+      setNotice(null);
+      try {
+        const msg = await fn();
+        setNotice({ text: msg });
+        await refreshAll();
+      } catch (err) {
+        setNotice({
+          text: err instanceof Error ? err.message : String(err),
+          isError: true,
+        });
+        throw err;
+      } finally {
+        setBusyKey(null);
+      }
+    },
+    [refreshAll]
+  );
+
+  const handleCopyText = useCallback(
+    async (text: string) => {
+      try {
+        if (window.socialPilotDesktop?.copyText) {
+          await window.socialPilotDesktop.copyText(text);
+        } else {
+          await navigator.clipboard.writeText(text);
+        }
+        setNotice({ text: t.copied });
+      } catch {
+        setNotice({ text: t.copyFailed, isError: true });
+      }
+    },
+    [t.copied, t.copyFailed]
+  );
+
+  const handleExportWorkspace = useCallback(async () => {
+    await runAction(async () => {
+      const data = await api.exportWorkspace();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `socialpilot-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      return isZh
+        ? "已导出工作区 JSON 备份文件。"
+        : "Workspace JSON backup downloaded.";
+    }, "export");
+  }, [runAction, isZh]);
 
   const accountByPlatform = useMemo(() => {
     const map = new Map<PlatformId, SocialAccount>();
@@ -162,67 +322,281 @@ export function App() {
     return map;
   }, [accounts]);
 
+  const quotaByPlatform = useMemo(() => {
+    const map = new Map<PlatformId, PlatformQuota>();
+    for (const q of quotas) {
+      map.set(q.platform, q);
+    }
+    return map;
+  }, [quotas]);
+
   const pendingApprovals = useMemo(
     () => approvals.filter((a) => a.status === "pending"),
     [approvals]
   );
 
-  const filteredInbox = useMemo(
-    () =>
-      inbox
-        .filter((c) => inboxFilter === "all" || c.platform === inboxFilter)
-        .slice()
-        .reverse(),
-    [inbox, inboxFilter]
-  );
-
-  const filteredApprovals = useMemo(
-    () =>
-      pendingApprovals.filter(
-        (a) => approvalFilter === "all" || a.platform === approvalFilter
-      ),
-    [pendingApprovals, approvalFilter]
-  );
-
-  const mcpSnippet = JSON.stringify(
-    {
-      mcpServers: {
-        "social-pilot": {
-          command: "node",
-          args: ["D:/AI/projects/social-pilot/dist/mcp/server.js"],
-          env: {
-            SOCIAL_PILOT_DB: "D:/AI/projects/social-pilot/data/social-pilot.sqlite",
-          },
-        },
-      },
-    },
-    null,
-    2
-  );
-
-  const openPromoForPlatform = (platform: PlatformId) => {
-    setSelectedPlatforms([platform]);
-    setView({ kind: "workspace", tab: "promo" });
-  };
-
-  const handleCopyMcp = async () => {
-    try {
-      await navigator.clipboard.writeText(mcpSnippet);
-      setCopiedMcp(true);
-      setTimeout(() => setCopiedMcp(false), 1800);
-    } catch {
-      setNotice({ text: t.copyFailed, isError: true });
-    }
-  };
-
   const getStatusClass = (status?: SocialAccount["status"]) =>
     status === "connected" ? "ok" : status === "error" ? "danger" : "warn";
 
+  const navigateWorkspace = useCallback((tab: WorkspaceTab) => {
+    setView({ kind: "workspace", tab });
+    setMobileNavOpen(false);
+  }, []);
+
+  const navigatePlatform = useCallback((platform: PlatformId) => {
+    setView({ kind: "platform", platform });
+    setMobileNavOpen(false);
+  }, []);
+
+  // Handlers for AccountModal & DraftEditorModal
+  const handleSaveAccount = useCallback(
+    async (payload: AccountModalSavePayload) => {
+      await runAction(async () => {
+        await api.upsertAccount(payload);
+        setAccountModalState({ open: false });
+        return isZh
+          ? `已保存账号 ${payload.displayName}。`
+          : `Saved account ${payload.displayName}.`;
+      }, "save-account");
+    },
+    [runAction, isZh]
+  );
+
+  const handleDeleteAccount = useCallback(
+    async (id: string) => {
+      await runAction(async () => {
+        await api.deleteAccount(id);
+        setAccountModalState({ open: false });
+        return isZh ? "已删除该账号配置。" : "Account deleted.";
+      }, `delete-account-${id}`);
+    },
+    [runAction, isZh]
+  );
+
+  const handleSaveDraft = useCallback(
+    async (id: string, patch: DraftSavePatch) => {
+      await runAction(async () => {
+        await api.updateDraft(id, patch);
+        setDraftModalState({ open: false });
+        return isZh ? "草稿已保存。" : "Draft saved.";
+      }, `save-draft-${id}`);
+    },
+    [runAction, isZh]
+  );
+
+  const handleCreateDraft = useCallback(
+    async (payload: DraftCreatePayload) => {
+      await runAction(async () => {
+        await api.createDraft(payload);
+        setDraftModalState({ open: false });
+        return isZh ? "已创建草稿并送入审批队列。" : "Draft created and queued for approval.";
+      }, "create-draft");
+    },
+    [runAction, isZh]
+  );
+
+  const handleDeleteDraft = useCallback(
+    async (id: string) => {
+      await runAction(async () => {
+        await api.deleteDraft(id);
+        setDraftModalState({ open: false });
+        return isZh ? "草稿已删除。" : "Draft deleted.";
+      }, `delete-draft-${id}`);
+    },
+    [runAction, isZh]
+  );
+
+  const handleResubmitDraft = useCallback(
+    async (id: string) => {
+      await runAction(async () => {
+        await api.resubmitDraft(id);
+        setDraftModalState({ open: false });
+        return isZh ? "已重新提交审批。" : "Draft resubmitted for approval.";
+      }, `resubmit-draft-${id}`);
+    },
+    [runAction, isZh]
+  );
+
+  // Spotlight Command Palette items
+  const commandItems = useMemo<CommandItem[]>(() => {
+    const workspaceItems: CommandItem[] = [
+      {
+        id: "ws-overview",
+        group: "workspace",
+        label: t.navOverview,
+        subtitle: isZh ? "全局指标、发布矩阵与活跃热力图" : "KPIs, Publish Matrix & Heatmap",
+        keywords: ["overview", "home", "dashboard", "概览"],
+        icon: <Icons.Grid size={14} />,
+        onSelect: () => navigateWorkspace("overview"),
+      },
+      {
+        id: "ws-promo",
+        group: "workspace",
+        label: t.navPromo,
+        subtitle: isZh ? "一稿多平台原生改写与预览" : "Multi-platform promo adaptation",
+        keywords: ["promo", "draft", "publish", "宣发", "草稿"],
+        icon: <Icons.Sparkles size={14} />,
+        onSelect: () => navigateWorkspace("promo"),
+      },
+      {
+        id: "ws-approvals",
+        group: "workspace",
+        label: t.navApprovals,
+        subtitle: isZh
+          ? `当前待审批 ${pendingApprovals.length} 项`
+          : `${pendingApprovals.length} pending approvals`,
+        keywords: ["approval", "queue", "review", "审批"],
+        icon: <Icons.ShieldCheck size={14} />,
+        onSelect: () => navigateWorkspace("approvals"),
+      },
+      {
+        id: "ws-inbox",
+        group: "workspace",
+        label: t.navInbox,
+        subtitle: isZh ? `共 ${inbox.length} 条粉丝评论` : `${inbox.length} comments`,
+        keywords: ["inbox", "comment", "triage", "收件箱", "评论"],
+        icon: <Icons.Inbox size={14} />,
+        onSelect: () => navigateWorkspace("inbox"),
+      },
+      {
+        id: "ws-settings",
+        group: "workspace",
+        label: t.navSettings,
+        subtitle: isZh ? "账号、人设、桥接、外观与审计" : "Accounts, Personas, Bridge & Audit",
+        keywords: ["settings", "persona", "mcp", "theme", "设置", "人设"],
+        icon: <Icons.Sliders size={14} />,
+        onSelect: () => navigateWorkspace("settings"),
+      },
+    ];
+
+    const platformItems: CommandItem[] = ALL_PLATFORMS.map((pid) => ({
+      id: `plat-${pid}`,
+      group: "platforms",
+      label: t.platforms[pid].name,
+      subtitle: t.platforms[pid].ruleHint,
+      keywords: [pid, t.platforms[pid].name, t.platforms[pid].shortName],
+      icon: <PlatformIcon platform={pid} size={14} />,
+      onSelect: () => navigatePlatform(pid),
+    }));
+
+    const actionItems: CommandItem[] = [
+      {
+        id: "act-add-account",
+        group: "actions",
+        label: isZh ? "新增社交账号" : "Add Social Account",
+        keywords: ["add", "account", "connect", "新增", "账号"],
+        onSelect: () => setAccountModalState({ open: true, account: null }),
+      },
+      {
+        id: "act-new-draft",
+        group: "actions",
+        label: isZh ? "新建自定义草稿" : "Create New Draft",
+        keywords: ["new", "draft", "post", "新建", "草稿"],
+        onSelect: () => setDraftModalState({ open: true, draft: null }),
+      },
+      {
+        id: "act-verify-all",
+        group: "actions",
+        label: isZh ? "批量校验全部账号授权" : "Verify All Accounts",
+        keywords: ["verify", "check", "auth", "校验"],
+        onSelect: () =>
+          void runAction(async () => {
+            const results = await api.verifyAllAccounts();
+            const okCount = results.filter((r) => r.ok).length;
+            return isZh
+              ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
+              : `Verified ${okCount} / ${results.length} accounts.`;
+          }, "verify-all").catch(() => {}),
+      },
+      {
+        id: "act-triage-all",
+        group: "actions",
+        label: t.btnTriageAll,
+        keywords: ["triage", "inbox", "ai", "分诊"],
+        onSelect: () =>
+          void runAction(async () => {
+            const res = await api.triageAll(false);
+            return t.noticeTriagedAll(res.processed, res.approvalsCreated, res.blocked);
+          }, "triage-all").catch(() => {}),
+      },
+      {
+        id: "act-export",
+        group: "actions",
+        label: isZh ? "导出工作区 JSON 备份" : "Export Workspace JSON Backup",
+        keywords: ["export", "backup", "json", "导出", "备份"],
+        onSelect: () => void handleExportWorkspace().catch(() => {}),
+      },
+      {
+        id: "act-guide",
+        group: "actions",
+        label: isZh ? "打开快速上手与桥接诊断" : "Open Quick Guide & Bridge Status",
+        keywords: ["guide", "help", "bridge", "引导", "插件"],
+        onSelect: () => setGuideOpen(true),
+      },
+      {
+        id: "act-toggle-theme",
+        group: "actions",
+        label: resolvedTheme === "dark" ? t.switchToLight : t.switchToDark,
+        keywords: ["theme", "dark", "light", "主题", "深色", "浅色"],
+        onSelect: () =>
+          setThemeMode(resolvedTheme === "dark" ? "light" : "dark"),
+      },
+      {
+        id: "act-toggle-density",
+        group: "actions",
+        label:
+          density === "compact"
+            ? isZh
+              ? "切换为舒适密度"
+              : "Switch to Comfortable Density"
+            : isZh
+              ? "切换为紧凑密度"
+              : "Switch to Compact Density",
+        keywords: ["density", "compact", "comfortable", "密度"],
+        onSelect: () =>
+          setDensity((d) => (d === "compact" ? "comfortable" : "compact")),
+      },
+      {
+        id: "act-toggle-lang",
+        group: "actions",
+        label: isZh ? "Switch UI Language to English" : "切换界面语言为简体中文",
+        keywords: ["language", "locale", "zh", "en", "语言"],
+        onSelect: () => setLocale((l) => (l === "zh" ? "en" : "zh")),
+      },
+    ];
+
+    return [...workspaceItems, ...platformItems, ...actionItems];
+  }, [
+    t,
+    isZh,
+    pendingApprovals.length,
+    inbox.length,
+    navigateWorkspace,
+    navigatePlatform,
+    runAction,
+    handleExportWorkspace,
+    resolvedTheme,
+    density,
+  ]);
+
+  const bridgeClientsCount =
+    bridgeStatus?.connectedClients ?? summary?.bridgeConnectedClients ?? 0;
+  const effectiveCollapsed = sidebarCollapsed && !mobileNavOpen;
+
   return (
     <div className="mac-app">
-      {/* Unified macOS + CC Switch Top Toolbar */}
+      {/* Unified 52px macOS + CC-Switch Top Toolbar */}
       <header className="mac-toolbar">
         <div className="toolbar-brand">
+          <button
+            className="icon-btn mobile-nav-btn"
+            aria-label={isZh ? "打开导航菜单" : "Open navigation menu"}
+            onClick={() => setMobileNavOpen((o) => !o)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
           <span className="app-emblem" aria-hidden="true">
             <Icons.Grid size={15} />
           </span>
@@ -234,7 +608,7 @@ export function App() {
         <nav className="cc-switcher" aria-label={t.sidebarPlatforms}>
           <button
             className={`cc-switch-pill ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
-            onClick={() => setView({ kind: "workspace", tab: "overview" })}
+            onClick={() => navigateWorkspace("overview")}
           >
             <Icons.Grid size={13} />
             <span>{t.all}</span>
@@ -248,12 +622,12 @@ export function App() {
               <button
                 key={pid}
                 className={`cc-switch-pill ${active ? "active" : ""}`}
-                onClick={() => setView({ kind: "platform", platform: pid })}
+                onClick={() => navigatePlatform(pid)}
                 title={pText.name}
               >
                 <span
                   style={{
-                    color: pid === "x" && theme === "dark" ? "#f5f5f7" : meta.accent,
+                    color: pid === "x" && resolvedTheme === "dark" ? "#f5f5f7" : meta.accent,
                     display: "inline-flex",
                   }}
                 >
@@ -267,23 +641,38 @@ export function App() {
         </nav>
 
         <div className="toolbar-actions">
-          <span
-            className={`mac-pill ${(summary?.bridgeConnectedClients ?? 0) > 0 ? "ok" : "neutral"}`}
-            title={t.browserBridge}
+          <button
+            className="mac-btn subtle"
+            style={{ height: 28, padding: "0 10px", fontSize: 12, gap: 6 }}
+            aria-label={isZh ? "打开命令面板 (Ctrl+K)" : "Open command palette (Ctrl+K)"}
+            title={isZh ? "命令面板 (Ctrl+K)" : "Command Palette (Ctrl+K)"}
+            onClick={() => setCmdkOpen(true)}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <kbd style={{ fontSize: 11, opacity: 0.75 }}>⌘K</kbd>
+          </button>
+          <button
+            className={`mac-pill ${bridgeClientsCount > 0 ? "ok" : "neutral"}`}
+            style={{ cursor: "pointer", border: "none" }}
+            title={isZh ? "查看浏览器桥接与新手引导" : "Browser Bridge & Quick Guide"}
+            onClick={() => setGuideOpen(true)}
           >
             <Icons.Plug size={12} />
             <span>
-              {t.bridgeLabel}: {summary?.bridgeConnectedClients ?? 0}
+              {t.bridgeLabel}: {bridgeClientsCount}
             </span>
-          </span>
+          </button>
           <button
             className="mac-btn subtle"
             style={{ height: 28, padding: "0 9px", fontSize: 12 }}
-            aria-label={locale === "zh" ? "Switch to English" : "切换为中文"}
-            title={locale === "zh" ? "Switch to English" : "切换为中文"}
+            aria-label={isZh ? "Switch to English" : "切换为中文"}
+            title={isZh ? "Switch to English" : "切换为中文"}
             onClick={() => setLocale((l) => (l === "zh" ? "en" : "zh"))}
           >
-            {locale === "zh" ? "中 / EN" : "EN / 中"}
+            {isZh ? "中 / EN" : "EN / 中"}
           </button>
           <button
             className="icon-btn"
@@ -296,17 +685,19 @@ export function App() {
           </button>
           <button
             className="icon-btn"
-            aria-label={theme === "dark" ? t.switchToLight : t.switchToDark}
-            title={theme === "dark" ? t.switchToLight : t.switchToDark}
-            onClick={() => setTheme((cur) => (cur === "dark" ? "light" : "dark"))}
+            aria-label={resolvedTheme === "dark" ? t.switchToLight : t.switchToDark}
+            title={resolvedTheme === "dark" ? t.switchToLight : t.switchToDark}
+            onClick={() =>
+              setThemeMode(resolvedTheme === "dark" ? "light" : "dark")
+            }
           >
-            {theme === "dark" ? <Icons.Sun size={16} /> : <Icons.Moon size={16} />}
+            {resolvedTheme === "dark" ? <Icons.Sun size={16} /> : <Icons.Moon size={16} />}
           </button>
           <button
             className={`icon-btn ${view.kind === "workspace" && view.tab === "settings" ? "active" : ""}`}
             aria-label={t.settingsTitle}
             title={t.settingsTitle}
-            onClick={() => setView({ kind: "workspace", tab: "settings" })}
+            onClick={() => navigateWorkspace("settings")}
           >
             <Icons.Sliders size={16} />
           </button>
@@ -314,65 +705,89 @@ export function App() {
       </header>
 
       <div className="mac-body">
-        {/* Left macOS Translucent Sidebar */}
-        <aside className="mac-sidebar">
+        {mobileNavOpen && (
+          <div
+            className="mobile-sidebar-backdrop"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
+        {/* Collapsible 4-Zone Left Sidebar */}
+        <aside
+          className={`mac-sidebar scroll-stable ${sidebarCollapsed ? "collapsed" : ""} ${
+            mobileNavOpen ? "mobile-open" : ""
+          }`}
+        >
           <div className="sidebar-group">
-            <div className="sidebar-heading">{t.sidebarWorkspace}</div>
+            <div className="sidebar-heading">
+              <span>{t.sidebarWorkspace}</span>
+            </div>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
-              onClick={() => setView({ kind: "workspace", tab: "overview" })}
+              title={t.navOverview}
+              onClick={() => navigateWorkspace("overview")}
             >
               <span className="sidebar-item-left">
                 <Icons.Grid size={15} />
-                <span>{t.navOverview}</span>
+                <span className="sidebar-label">{t.navOverview}</span>
               </span>
               <span className="sidebar-count">{accounts.length}</span>
             </button>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "promo" ? "active" : ""}`}
-              onClick={() => setView({ kind: "workspace", tab: "promo" })}
+              title={t.navPromo}
+              onClick={() => navigateWorkspace("promo")}
             >
               <span className="sidebar-item-left">
                 <Icons.Sparkles size={15} />
-                <span>{t.navPromo}</span>
+                <span className="sidebar-label">{t.navPromo}</span>
               </span>
               <span className="sidebar-count">{drafts.length}</span>
             </button>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "approvals" ? "active" : ""}`}
-              onClick={() => setView({ kind: "workspace", tab: "approvals" })}
+              title={t.navApprovals}
+              onClick={() => navigateWorkspace("approvals")}
             >
               <span className="sidebar-item-left">
                 <Icons.ShieldCheck size={15} />
-                <span>{t.navApprovals}</span>
+                <span className="sidebar-label">{t.navApprovals}</span>
               </span>
-              <span className={`sidebar-count ${pendingApprovals.length ? "warn" : ""}`}>
-                {pendingApprovals.length}
-              </span>
+              {pendingApprovals.length > 0 && effectiveCollapsed ? (
+                <span className="sidebar-alert-dot" />
+              ) : (
+                <span className={`sidebar-count ${pendingApprovals.length ? "warn" : ""}`}>
+                  {pendingApprovals.length}
+                </span>
+              )}
             </button>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "inbox" ? "active" : ""}`}
-              onClick={() => setView({ kind: "workspace", tab: "inbox" })}
+              title={t.navInbox}
+              onClick={() => navigateWorkspace("inbox")}
             >
               <span className="sidebar-item-left">
                 <Icons.Inbox size={15} />
-                <span>{t.navInbox}</span>
+                <span className="sidebar-label">{t.navInbox}</span>
               </span>
               <span className="sidebar-count">{inbox.length}</span>
             </button>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "settings" ? "active" : ""}`}
-              onClick={() => setView({ kind: "workspace", tab: "settings" })}
+              title={t.navSettings}
+              onClick={() => navigateWorkspace("settings")}
             >
               <span className="sidebar-item-left">
                 <Icons.Sliders size={15} />
-                <span>{t.navSettings}</span>
+                <span className="sidebar-label">{t.navSettings}</span>
               </span>
             </button>
           </div>
 
           <div className="sidebar-group">
-            <div className="sidebar-heading">{t.sidebarPlatforms}</div>
+            <div className="sidebar-heading">
+              <span>{t.sidebarPlatforms}</span>
+            </div>
             {ALL_PLATFORMS.map((pid) => {
               const meta = PLATFORM_META[pid];
               const pText = t.platforms[pid];
@@ -383,21 +798,27 @@ export function App() {
                 <button
                   key={pid}
                   className={`sidebar-item ${isSelected ? "active" : ""}`}
-                  onClick={() => setView({ kind: "platform", platform: pid })}
+                  title={pText.name}
+                  onClick={() => navigatePlatform(pid)}
                 >
                   <span className="sidebar-item-left">
                     <span
                       style={{
-                        color: pid === "x" && theme === "dark" ? "#f5f5f7" : meta.accent,
+                        color:
+                          pid === "x" && resolvedTheme === "dark"
+                            ? "#f5f5f7"
+                            : meta.accent,
                         display: "inline-flex",
                       }}
                     >
                       <PlatformIcon platform={pid} size={15} />
                     </span>
-                    <span>{pText.name}</span>
+                    <span className="sidebar-label">{pText.name}</span>
                   </span>
                   <span className="mac-row" style={{ gap: 6 }}>
-                    {pendingCount > 0 && <span className="sidebar-count warn">{pendingCount}</span>}
+                    {pendingCount > 0 && !effectiveCollapsed && (
+                      <span className="sidebar-count warn">{pendingCount}</span>
+                    )}
                     <span className={`status-dot ${getStatusClass(acc?.status)}`} />
                   </span>
                 </button>
@@ -406,21 +827,39 @@ export function App() {
           </div>
 
           <div className="sidebar-footer">
-            <div className="sidebar-footer-row">
-              <span>{t.aiEngine}</span>
-              <strong>{summary ? translateStatus(t, summary.llmMode) : "..."}</strong>
-            </div>
-            <div className="sidebar-footer-row">
-              <span>{t.blockedThreats}</span>
-              <strong style={{ color: (summary?.blockedThreats ?? 0) > 0 ? "var(--danger)" : undefined }}>
-                {summary?.blockedThreats ?? 0}
-              </strong>
+            {!effectiveCollapsed && (
+              <>
+                <div className="sidebar-footer-row">
+                  <span>{t.aiEngine}</span>
+                  <strong>{summary ? translateStatus(t, summary.llmMode) : "..."}</strong>
+                </div>
+                <div className="sidebar-footer-row">
+                  <span>{t.blockedThreats}</span>
+                  <strong
+                    style={{
+                      color: (summary?.blockedThreats ?? 0) > 0 ? "var(--danger)" : undefined,
+                    }}
+                  >
+                    {summary?.blockedThreats ?? 0}
+                  </strong>
+                </div>
+              </>
+            )}
+            <div className="sidebar-footer-actions">
+              <button
+                className="mac-btn subtle"
+                style={{ width: "100%", justifyContent: "center", fontSize: 12 }}
+                title={effectiveCollapsed ? (isZh ? "展开侧边栏 (Ctrl+B)" : "Expand sidebar (Ctrl+B)") : (isZh ? "折叠侧边栏 (Ctrl+B)" : "Collapse sidebar (Ctrl+B)")}
+                onClick={() => setSidebarCollapsed((c) => !c)}
+              >
+                {effectiveCollapsed ? "»" : isZh ? "« 收起导航" : "« Collapse"}
+              </button>
             </div>
           </div>
         </aside>
 
         {/* Main Content Canvas */}
-        <main className="mac-main">
+        <main className="mac-main scroll-stable">
           <div className="mac-container">
             {notice && (
               <div className={`mac-toast ${notice.isError ? "error" : ""}`} role="status">
@@ -435,764 +874,326 @@ export function App() {
               </div>
             )}
 
-            {/* Single Platform Module Workspace */}
             {view.kind === "platform" && (
               <PlatformModuleView
                 platform={view.platform}
                 account={accountByPlatform.get(view.platform)}
+                quota={quotaByPlatform.get(view.platform)}
                 drafts={drafts}
                 approvals={approvals}
                 inbox={inbox}
                 audit={audit}
                 busy={busy}
-                theme={theme}
+                theme={resolvedTheme}
                 locale={locale}
                 t={t}
                 replyOverrides={replyOverrides}
                 setReplyOverrides={setReplyOverrides}
                 runAction={runAction}
-                onOpenPromoForPlatform={openPromoForPlatform}
+                onOpenPromoForPlatform={(pid) => {
+                  setPromoInitialPlatform(pid);
+                  navigateWorkspace("promo");
+                }}
+                onEditAccount={(acc) =>
+                  setAccountModalState({ open: true, account: acc })
+                }
+                onAddAccount={(pid) =>
+                  setAccountModalState({ open: true, account: null, defaultPlatform: pid })
+                }
+                onEditDraft={(d) => setDraftModalState({ open: true, draft: d })}
+                onNewDraft={(pid) =>
+                  setDraftModalState({ open: true, draft: null, defaultPlatform: pid })
+                }
+                onDeleteDraft={handleDeleteDraft}
+                onResubmitDraft={handleResubmitDraft}
+                onCopyText={(text) => void handleCopyText(text)}
               />
             )}
 
-            {/* Overview: KPI Strip + CC Switch Modular Platform Grid */}
             {view.kind === "workspace" && view.tab === "overview" && (
-              <div className="mac-stack">
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">{t.overviewTitle}</h1>
-                    <p className="page-subtitle">{t.overviewSubtitle}</p>
-                  </div>
-                  <div className="mac-row">
-                    <button
-                      className="mac-btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void runAction(async () => {
-                          const res = await api.triageAll(false);
-                          return t.noticeTriagedAll(res.processed, res.approvalsCreated, res.blocked);
-                        })
-                      }
-                    >
-                      <Icons.ShieldCheck size={14} />
-                      <span>{t.triageInboxBtn}</span>
-                    </button>
-                    <button
-                      className="mac-btn primary"
-                      onClick={() => setView({ kind: "workspace", tab: "promo" })}
-                    >
-                      <Icons.Sparkles size={14} />
-                      <span>{t.newPromoBtn}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="kpi-strip">
-                  <div className="kpi-tile">
-                    <span className="kpi-tile-label">{t.kpiConnected}</span>
-                    <span className="kpi-tile-value">
-                      {summary?.accountsConnected ?? 0} / {summary?.accountsTotal ?? ALL_PLATFORMS.length}
-                    </span>
-                  </div>
-                  <div className="kpi-tile">
-                    <span className="kpi-tile-label">{t.kpiPending}</span>
-                    <span
-                      className="kpi-tile-value"
-                      style={{ color: (summary?.pendingApprovals ?? 0) > 0 ? "var(--warn)" : undefined }}
-                    >
-                      {summary?.pendingApprovals ?? 0}
-                    </span>
-                  </div>
-                  <div className="kpi-tile">
-                    <span className="kpi-tile-label">{t.kpiPublished}</span>
-                    <span className="kpi-tile-value">{summary?.draftsPublished ?? 0}</span>
-                  </div>
-                  <div className="kpi-tile">
-                    <span className="kpi-tile-label">{t.kpiBlocked}</span>
-                    <span
-                      className="kpi-tile-value"
-                      style={{ color: (summary?.blockedThreats ?? 0) > 0 ? "var(--danger)" : undefined }}
-                    >
-                      {summary?.blockedThreats ?? 0}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="platform-grid">
-                  {ALL_PLATFORMS.map((pid) => {
-                    const meta = PLATFORM_META[pid];
-                    const pText = t.platforms[pid];
-                    const acc = accountByPlatform.get(pid);
-                    const pDrafts = drafts.filter((d) => d.platform === pid).length;
-                    const pInbox = inbox.filter((c) => c.platform === pid).length;
-                    const pPending = pendingApprovals.filter((a) => a.platform === pid).length;
-                    const statusCls = getStatusClass(acc?.status);
-
-                    return (
-                      <article
-                        key={pid}
-                        className={`platform-module-card ${acc?.status === "connected" ? "connected" : ""}`}
-                      >
-                        <div className="mac-between">
-                          <div className="mac-row" style={{ gap: 11 }}>
-                            <div
-                              className="platform-squircle"
-                              style={{
-                                background: theme === "dark" ? meta.tintDark : meta.tintLight,
-                                color: pid === "x" && theme === "dark" ? "#f5f5f7" : meta.accent,
-                              }}
-                            >
-                              <PlatformIcon platform={pid} size={18} />
-                            </div>
-                            <div>
-                              <div className="platform-card-title">{pText.name}</div>
-                              <div className="platform-card-sub">
-                                {acc ? `${acc.displayName} · ${acc.handle}` : t.notConfigured}
-                              </div>
-                            </div>
-                          </div>
-                          <span className={`mac-pill ${statusCls}`}>
-                            <span className={`status-dot ${statusCls}`} />
-                            {translateStatus(t, acc?.status ?? "offline")}
-                          </span>
-                        </div>
-
-                        <div className="mac-row" style={{ gap: 6 }}>
-                          <span className={`mac-pill ${meta.channelType === "official_api" ? "accent" : "neutral"}`}>
-                            {meta.channelType === "official_api" ? t.officialApi : t.browserBridge}
-                          </span>
-                        </div>
-
-                        <div className="platform-rule-line">{pText.ruleHint}</div>
-
-                        <div className="platform-card-metrics">
-                          <div className="metric-chip">
-                            <span>{t.metricDrafts}</span>
-                            <strong>{pDrafts}</strong>
-                          </div>
-                          <div className="metric-chip">
-                            <span>{t.metricInbox}</span>
-                            <strong>{pInbox}</strong>
-                          </div>
-                          <div className="metric-chip">
-                            <span>{t.metricPending}</span>
-                            <strong style={{ color: pPending ? "var(--warn)" : undefined }}>
-                              {pPending}
-                            </strong>
-                          </div>
-                        </div>
-
-                        {acc?.lastError && <div className="mac-alert danger">{acc.lastError}</div>}
-
-                        <div className="platform-card-footer">
-                          <div className="mac-row" style={{ gap: 6 }}>
-                            {acc && (
-                              <>
-                                <button
-                                  className="mac-btn subtle"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void runAction(async () => {
-                                      await api.verifyAccount(acc.id);
-                                      return t.noticeVerified(pText.name);
-                                    })
-                                  }
-                                >
-                                  {t.btnVerify}
-                                </button>
-                                <button
-                                  className="mac-btn subtle"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void runAction(async () => {
-                                      await api.syncComments(acc.id);
-                                      return t.noticeSynced(pText.name);
-                                    })
-                                  }
-                                >
-                                  {t.btnSync}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                          <button
-                            className="mac-btn primary"
-                            onClick={() => setView({ kind: "platform", platform: pid })}
-                          >
-                            <span>{t.btnOpen}</span>
-                            <Icons.ArrowRight size={13} />
-                          </button>
-                        </div>
-                      </article>
+              <OverviewView
+                lang={locale}
+                dashboard={summary}
+                accounts={accounts}
+                drafts={drafts}
+                inbox={inbox}
+                approvals={approvals}
+                quotas={quotas}
+                bridgeStatus={bridgeStatus}
+                audit={audit}
+                busyKey={busyKey}
+                onSelectPlatform={navigatePlatform}
+                onNavigate={navigateWorkspace}
+                onVerifyAccount={(id) => {
+                  const acc = accounts.find((a) => a.id === id);
+                  void runAction(async () => {
+                    await api.verifyAccount(id);
+                    return t.noticeVerified(
+                      acc ? t.platforms[acc.platform].name : id
                     );
-                  })}
-                </div>
-              </div>
+                  }, `verify-${id}`).catch(() => {});
+                }}
+                onSyncAccount={(id) => {
+                  const acc = accounts.find((a) => a.id === id);
+                  void runAction(async () => {
+                    await api.syncComments(id);
+                    return t.noticeSynced(
+                      acc ? t.platforms[acc.platform].name : id
+                    );
+                  }, `sync-${id}`).catch(() => {});
+                }}
+                onVerifyAll={() =>
+                  void runAction(async () => {
+                    const results = await api.verifyAllAccounts();
+                    const okCount = results.filter((r) => r.ok).length;
+                    return isZh
+                      ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
+                      : `Verified ${okCount} / ${results.length} accounts.`;
+                  }, "verify-all").catch(() => {})
+                }
+                onOpenNewAccount={() =>
+                  setAccountModalState({ open: true, account: null })
+                }
+                onOpenNewDraft={() =>
+                  setDraftModalState({ open: true, draft: null })
+                }
+              />
             )}
 
-            {/* Work-to-Promo Studio */}
             {view.kind === "workspace" && view.tab === "promo" && (
-              <div className="mac-stack">
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">{t.promoTitle}</h1>
-                    <p className="page-subtitle">{t.promoSubtitle}</p>
-                  </div>
-                </div>
-
-                <div className="mac-card mac-stack-sm">
-                  <div>
-                    <label className="mac-label">{t.labelProjectTitle}</label>
-                    <input
-                      className="mac-input"
-                      value={promoTitle}
-                      onChange={(e) => setPromoTitle(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mac-label">{t.labelCoreSummary}</label>
-                    <textarea
-                      className="mac-input"
-                      rows={3}
-                      value={promoSummary}
-                      onChange={(e) => setPromoSummary(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mac-label">{t.labelProjectUrl}</label>
-                    <input
-                      className="mac-input"
-                      value={promoUrl}
-                      onChange={(e) => setPromoUrl(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mac-label">{t.labelHighlights}</label>
-                    <textarea
-                      className="mac-input"
-                      rows={3}
-                      value={promoHighlights}
-                      onChange={(e) => setPromoHighlights(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mac-label">{t.labelTargetPlatforms}</label>
-                    <div className="mac-row">
-                      {ALL_PLATFORMS.map((p) => {
-                        const pText = t.platforms[p];
-                        const active = selectedPlatforms.includes(p);
-                        return (
-                          <button
-                            key={p}
-                            type="button"
-                            className={`mac-btn ${active ? "primary" : ""}`}
-                            onClick={() => togglePromoPlatform(p)}
-                          >
-                            <PlatformIcon platform={p} size={13} />
-                            <span>{pText.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div style={{ paddingTop: 4 }}>
-                    <button
-                      className="mac-btn primary"
-                      disabled={busy || selectedPlatforms.length === 0}
-                      onClick={() =>
-                        void runAction(async () => {
-                          const res = await api.generatePromo({
-                            title: promoTitle,
-                            summary: promoSummary,
-                            url: promoUrl,
-                            highlights: promoHighlights
-                              .split("\n")
-                              .map((l) => l.trim())
-                              .filter(Boolean),
-                            targetPlatforms: selectedPlatforms,
-                          });
-                          return t.noticeGeneratedDrafts(
-                            res.drafts.length,
-                            res.model,
-                            res.approvals.length
-                          );
-                        })
-                      }
-                    >
-                      <Icons.Sparkles size={14} />
-                      <span>{t.btnGenerateDrafts}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mac-grid-2">
-                  {drafts
-                    .slice()
-                    .reverse()
-                    .map((d) => {
-                      const meta = PLATFORM_META[d.platform];
-                      const pText = t.platforms[d.platform];
-                      return (
-                        <article key={d.id} className="mac-card mac-stack-sm">
-                          <div className="mac-between">
-                            <div className="mac-row">
-                              <span
-                                style={{
-                                  color: d.platform === "x" && theme === "dark" ? "#f5f5f7" : meta.accent,
-                                  display: "inline-flex",
-                                }}
-                              >
-                                <PlatformIcon platform={d.platform} size={15} />
-                              </span>
-                              <strong>{pText.name}</strong>
-                            </div>
-                            <div className="mac-row">
-                              <span className="mac-pill neutral">{d.approvalTier}</span>
-                              <span
-                                className={`mac-pill ${
-                                  d.status === "published" || d.status === "draft_pushed" ? "ok" : "warn"
-                                }`}
-                              >
-                                {translateStatus(t, d.status)}
-                              </span>
-                            </div>
-                          </div>
-                          {d.title && (
-                            <div className="draft-title">
-                              {d.title} <span className="mac-muted">({t.charsUnit(d.title.length)})</span>
-                            </div>
-                          )}
-                          <div className="draft-body">{d.body}</div>
-                          {d.followUpComment && (
-                            <div className="mac-callout">
-                              <strong>{t.followUpReply}</strong>
-                              {d.followUpComment}
-                            </div>
-                          )}
-                          {d.warnings.length > 0 && (
-                            <div className="mac-alert warn">{d.warnings.join(" | ")}</div>
-                          )}
-                        </article>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
-
-            {/* Unified Inbox */}
-            {view.kind === "workspace" && view.tab === "inbox" && (
-              <div className="mac-stack">
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">{t.inboxTitle}</h1>
-                    <p className="page-subtitle">{t.inboxSubtitle}</p>
-                  </div>
-                  <button
-                    className="mac-btn primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void runAction(async () => {
-                        const res = await api.triageAll(false);
-                        return t.noticeTriagedAll(res.processed, res.approvalsCreated, res.blocked);
-                      })
-                    }
-                  >
-                    <Icons.ShieldCheck size={14} />
-                    <span>{t.btnTriageAll}</span>
-                  </button>
-                </div>
-
-                {/* Platform Filter Bar */}
-                <div className="mac-segmented" role="tablist" aria-label={t.inboxTitle}>
-                  <button
-                    className={`seg-btn ${inboxFilter === "all" ? "active" : ""}`}
-                    onClick={() => setInboxFilter("all")}
-                  >
-                    {t.all} <span className="seg-count">{inbox.length}</span>
-                  </button>
-                  {ALL_PLATFORMS.map((p) => (
-                    <button
-                      key={p}
-                      className={`seg-btn ${inboxFilter === p ? "active" : ""}`}
-                      onClick={() => setInboxFilter(p)}
-                    >
-                      {t.platforms[p].shortName}{" "}
-                      <span className="seg-count">
-                        {inbox.filter((c) => c.platform === p).length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="mac-card mac-stack-sm">
-                  <div className="mac-label" style={{ marginBottom: 0 }}>
-                    {t.simulateGlobalTitle}
-                  </div>
-                  <div className="mac-row">
-                    <select
-                      className="mac-input"
-                      style={{ width: 170 }}
-                      value={simPlatform}
-                      onChange={(e) => setSimPlatform(e.target.value as PlatformId)}
-                    >
-                      {ALL_PLATFORMS.map((p) => (
-                        <option key={p} value={p}>
-                          {t.platforms[p].name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      className="mac-input"
-                      style={{ flex: 1 }}
-                      value={simCommentText}
-                      onChange={(e) => setSimCommentText(e.target.value)}
-                      placeholder={t.simulateGlobalPlaceholder}
-                    />
-                    <button
-                      className="mac-btn primary"
-                      disabled={busy || !simCommentText.trim()}
-                      onClick={() =>
-                        void runAction(async () => {
-                          const c = await api.ingestComment({
-                            accountId: `demo-${simPlatform}`,
-                            platform: simPlatform,
-                            externalCommentId: `sim-${Date.now()}`,
-                            externalPostId: "demo-post",
-                            externalPostTitle: "SocialPilot v0.1",
-                            authorHandle: "@fan_tester",
-                            authorName: "Fan Tester",
-                            body: simCommentText,
-                          });
-                          await api.triageOne(c.id);
-                          return t.noticeIngestedOne(t.platforms[simPlatform].name);
-                        })
-                      }
-                    >
-                      {t.btnIngestTriage}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mac-stack-sm">
-                  {filteredInbox.length === 0 ? (
-                    <div className="mac-card mac-empty">{t.emptyFilteredInbox}</div>
-                  ) : (
-                    filteredInbox.map((c) => {
-                      const pText = t.platforms[c.platform];
-                      return (
-                        <article key={c.id} className="mac-card mac-stack-sm">
-                          <div className="mac-between">
-                            <div className="mac-row">
-                              <strong>{c.authorName}</strong>
-                              <span className="mac-muted">{c.authorHandle}</span>
-                              <span className="mac-pill accent">
-                                <PlatformIcon platform={c.platform} size={11} />
-                                {pText.shortName}
-                              </span>
-                              {c.category && <span className="mac-pill neutral">{c.category}</span>}
-                            </div>
-                            <div className="mac-row">
-                              <span
-                                className={`mac-pill ${
-                                  c.approvalTier === "L2_BLOCKED"
-                                    ? "danger"
-                                    : c.approvalTier === "L0_AUTO"
-                                      ? "ok"
-                                      : "warn"
-                                }`}
-                              >
-                                {c.approvalTier}
-                              </span>
-                              <span className="mac-pill neutral">{translateStatus(t, c.status)}</span>
-                            </div>
-                          </div>
-                          <div style={{ fontSize: 14 }}>{c.body}</div>
-                          {c.injectionRisk && (
-                            <div className="mac-alert danger">
-                              {t.injectionBlockedPrefix}
-                              {c.injectionReason ?? t.injectionFallbackReason}
-                            </div>
-                          )}
-                          {c.suggestedReply && (
-                            <div className="mac-callout">
-                              <strong>{t.aiSuggestedReply}</strong>
-                              {c.suggestedReply}
-                            </div>
-                          )}
-                          {c.repliedText && (
-                            <div className="mac-pill ok" style={{ alignSelf: "flex-start" }}>
-                              {t.repliedPrefix}
-                              {c.repliedText}
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Approval Queue & Audit Log */}
-            {view.kind === "workspace" && view.tab === "approvals" && (
-              <div className="mac-stack">
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">{t.approvalsTitle}</h1>
-                    <p className="page-subtitle">{t.approvalsSubtitle}</p>
-                  </div>
-                </div>
-
-                <div className="mac-segmented" role="tablist" aria-label={t.approvalsTitle}>
-                  <button
-                    className={`seg-btn ${approvalFilter === "all" ? "active" : ""}`}
-                    onClick={() => setApprovalFilter("all")}
-                  >
-                    {t.all} <span className="seg-count">{pendingApprovals.length}</span>
-                  </button>
-                  {ALL_PLATFORMS.map((p) => (
-                    <button
-                      key={p}
-                      className={`seg-btn ${approvalFilter === p ? "active" : ""}`}
-                      onClick={() => setApprovalFilter(p)}
-                    >
-                      {t.platforms[p].shortName}{" "}
-                      <span className="seg-count">
-                        {pendingApprovals.filter((a) => a.platform === p).length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {filteredApprovals.length === 0 ? (
-                  <div className="mac-card mac-empty">{t.emptyApprovals}</div>
-                ) : (
-                  filteredApprovals.map((item) => {
-                    const pText = t.platforms[item.platform];
-                    const actionLabel = t.actionTypeMap[item.actionType] ?? item.actionType;
-                    const defaultReply =
-                      typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "";
-                    const overrideVal = replyOverrides[item.id] ?? defaultReply;
-                    return (
-                      <article key={item.id} className="mac-card mac-stack-sm">
-                        <div className="mac-between">
-                          <div className="mac-row">
-                            <span className="mac-pill accent">
-                              <PlatformIcon platform={item.platform} size={11} />
-                              {pText.name}
-                            </span>
-                            <span className="mac-pill neutral">{actionLabel}</span>
-                            <span className="mac-pill warn">{item.tier}</span>
-                          </div>
-                          <span className="mac-muted" style={{ fontSize: 12 }}>
-                            {new Date(item.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                        <div>{item.summary}</div>
-                        {item.actionType === "reply_comment" && (
-                          <div>
-                            <label className="mac-label">{t.editableReplyLabel}</label>
-                            <textarea
-                              className="mac-input"
-                              rows={2}
-                              value={overrideVal}
-                              onChange={(e) =>
-                                setReplyOverrides((prev) => ({ ...prev, [item.id]: e.target.value }))
-                              }
-                            />
-                          </div>
-                        )}
-                        {item.warnings.length > 0 && (
-                          <div className="mac-alert warn">{item.warnings.join(" | ")}</div>
-                        )}
-                        <div className="mac-row">
-                          <button
-                            className="mac-btn ok"
-                            disabled={busy}
-                            onClick={() =>
-                              void runAction(async () => {
-                                await api.approveAction(
-                                  item.id,
-                                  "Approved via Web Console",
-                                  item.actionType === "reply_comment" ? overrideVal : undefined
-                                );
-                                return t.noticeExecuted(actionLabel, pText.name);
-                              })
-                            }
-                          >
-                            <Icons.Check size={14} />
-                            <span>{t.btnApproveExecute}</span>
-                          </button>
-                          <button
-                            className="mac-btn danger"
-                            disabled={busy}
-                            onClick={() =>
-                              void runAction(async () => {
-                                await api.rejectAction(item.id, "Rejected via Web Console");
-                                return t.noticeRejected(item.id);
-                              })
-                            }
-                          >
-                            {t.btnReject}
-                          </button>
-                        </div>
-                      </article>
+              <PromoStudioView
+                lang={locale}
+                personas={personas}
+                drafts={drafts}
+                busyKey={busyKey}
+                initialPlatform={promoInitialPlatform}
+                onGeneratePromo={async (payload) => {
+                  await runAction(async () => {
+                    const res = await api.generatePromo(payload);
+                    return t.noticeGeneratedDrafts(
+                      res.drafts.length,
+                      res.model,
+                      res.approvals.length
                     );
-                  })
-                )}
-
-                <div className="mac-card mac-stack-sm">
-                  <div className="mac-between">
-                    <div className="mac-row">
-                      <Icons.Clock size={15} />
-                      <strong>{t.recentAuditTitle}</strong>
-                    </div>
-                    <span className="mac-muted" style={{ fontSize: 12 }}>
-                      {t.showingLatest(Math.min(audit.length, 25))}
-                    </span>
-                  </div>
-                  {audit.length === 0 ? (
-                    <div className="mac-muted">{t.emptyAudit}</div>
-                  ) : (
-                    audit.slice(0, 25).map((entry) => (
-                      <div key={entry.id} className="audit-row">
-                        <div className="mac-row">
-                          <span className={`mac-pill ${entry.status === "ok" ? "ok" : "danger"}`}>
-                            {translateStatus(t, entry.status)}
-                          </span>
-                          <strong style={{ fontSize: 13 }}>{entry.action}</strong>
-                          {entry.platform && (
-                            <span className="mac-pill neutral">
-                              {t.platforms[entry.platform].shortName}
-                            </span>
-                          )}
-                          <span className="mac-muted" style={{ fontSize: 12 }}>
-                            {t.byActor(entry.actor)}
-                          </span>
-                        </div>
-                        <span className="mac-muted" style={{ fontSize: 12 }}>
-                          {new Date(entry.createdAt).toLocaleTimeString()}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+                  }, "generate-promo");
+                }}
+                onEditDraft={(draft) =>
+                  setDraftModalState({ open: true, draft })
+                }
+                onDeleteDraft={handleDeleteDraft}
+                onResubmitDraft={handleResubmitDraft}
+                onCopyText={(text) => void handleCopyText(text)}
+              />
             )}
 
-            {/* Persona, Guardrails & MCP Settings */}
+            {view.kind === "workspace" && view.tab === "inbox" && (
+              <InboxView
+                lang={locale}
+                accounts={accounts}
+                inbox={inbox}
+                busyKey={busyKey}
+                onTriageAll={async (autoExecuteL0) => {
+                  await runAction(async () => {
+                    const res = await api.triageAll(autoExecuteL0);
+                    return t.noticeTriagedAll(
+                      res.processed,
+                      res.approvalsCreated,
+                      res.blocked
+                    );
+                  }, "triage-all");
+                }}
+                onTriageOne={async (id) => {
+                  await runAction(async () => {
+                    await api.triageOne(id);
+                    return isZh ? "已完成该评论分诊。" : "Comment triaged.";
+                  }, `triage-${id}`);
+                }}
+                onUpdateComment={async (id, patch) => {
+                  await runAction(async () => {
+                    await api.updateInboxComment(id, patch);
+                    return isZh ? "已更新评论状态。" : "Comment updated.";
+                  }, `update-comment-${id}`);
+                }}
+                onIngestComment={async (payload) => {
+                  await runAction(async () => {
+                    const c = await api.ingestComment(payload);
+                    await api.triageOne(c.id);
+                    const p = payload.platform as PlatformId;
+                    return t.noticeIngestedOne(
+                      p && t.platforms[p] ? t.platforms[p].name : String(p ?? "")
+                    );
+                  }, "ingest-comment");
+                }}
+                onSyncAccount={async (accountId) => {
+                  const acc = accounts.find((a) => a.id === accountId);
+                  await runAction(async () => {
+                    await api.syncComments(accountId);
+                    return t.noticeSynced(
+                      acc ? t.platforms[acc.platform].name : accountId
+                    );
+                  }, `sync-${accountId}`);
+                }}
+              />
+            )}
+
+            {view.kind === "workspace" && view.tab === "approvals" && (
+              <ApprovalsView
+                lang={locale}
+                approvals={approvals}
+                busyKey={busyKey}
+                onApprove={async (id, note, overrideReplyText) => {
+                  const item = approvals.find((a) => a.id === id);
+                  await runAction(async () => {
+                    await api.approveAction(
+                      id,
+                      note ?? "Approved via Web Console",
+                      overrideReplyText
+                    );
+                    const actionLabel = item
+                      ? (t.actionTypeMap[item.actionType] ?? item.actionType)
+                      : "action";
+                    const pName = item ? t.platforms[item.platform].name : "";
+                    return t.noticeExecuted(actionLabel, pName);
+                  }, `approve-${id}`);
+                }}
+                onReject={async (id, note) => {
+                  await runAction(async () => {
+                    await api.rejectAction(id, note ?? "Rejected via Web Console");
+                    return t.noticeRejected(id);
+                  }, `reject-${id}`);
+                }}
+                onBatchDecide={async (ids, decision, note) => {
+                  await runAction(async () => {
+                    const res = await api.batchDecideApprovals(ids, decision, note);
+                    return isZh
+                      ? `批量操作完成：成功 ${res.succeeded.length} 项，失败 ${res.failed.length} 项。`
+                      : `Batch ${decision}: ${res.succeeded.length} succeeded, ${res.failed.length} failed.`;
+                  }, "batch-approvals");
+                }}
+                onRetry={async (id) => {
+                  await runAction(async () => {
+                    await api.retryApproval(id);
+                    return isZh ? "已重新执行该审批项。" : "Retried approval execution.";
+                  }, `retry-${id}`);
+                }}
+              />
+            )}
+
             {view.kind === "workspace" && view.tab === "settings" && (
-              <div className="mac-stack">
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">{t.settingsHeading}</h1>
-                    <p className="page-subtitle">{t.settingsSubtitle}</p>
-                  </div>
-                </div>
-
-                {personaDraft && (
-                  <div className="mac-card mac-stack-sm">
-                    <strong>{t.activePersona(personaDraft.name)}</strong>
-                    <div>
-                      <label className="mac-label">{t.labelPersonaName}</label>
-                      <input
-                        className="mac-input"
-                        value={personaDraft.name}
-                        onChange={(e) => setPersonaDraft({ ...personaDraft, name: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label className="mac-label">{t.labelBio}</label>
-                      <input
-                        className="mac-input"
-                        value={personaDraft.bio}
-                        onChange={(e) => setPersonaDraft({ ...personaDraft, bio: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label className="mac-label">{t.labelTone}</label>
-                      <textarea
-                        className="mac-input"
-                        rows={2}
-                        value={personaDraft.toneGuidelines}
-                        onChange={(e) =>
-                          setPersonaDraft({ ...personaDraft, toneGuidelines: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="mac-label">{t.labelFaq}</label>
-                      <textarea
-                        className="mac-input"
-                        rows={3}
-                        value={personaDraft.projectFaq}
-                        onChange={(e) =>
-                          setPersonaDraft({ ...personaDraft, projectFaq: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="mac-label">{t.labelBannedWords}</label>
-                      <input
-                        className="mac-input"
-                        value={personaDraft.bannedWords.join(", ")}
-                        onChange={(e) =>
-                          setPersonaDraft({
-                            ...personaDraft,
-                            bannedWords: e.target.value
-                              .split(",")
-                              .map((w) => w.trim())
-                              .filter(Boolean),
-                          })
-                        }
-                      />
-                    </div>
-                    <div style={{ paddingTop: 4 }}>
-                      <button
-                        className="mac-btn primary"
-                        disabled={busy}
-                        onClick={() =>
-                          void runAction(async () => {
-                            await api.updatePersona(personaDraft.id, personaDraft);
-                            return t.noticeSavedPersona;
-                          })
-                        }
-                      >
-                        {t.btnSavePersona}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mac-card mac-stack-sm">
-                  <div className="mac-between">
-                    <strong>{t.mcpCardTitle}</strong>
-                    <button className="mac-btn subtle" onClick={() => void handleCopyMcp()}>
-                      {copiedMcp ? <Icons.Check size={14} /> : <Icons.Copy size={14} />}
-                      <span>{copiedMcp ? t.copied : t.copyJson}</span>
-                    </button>
-                  </div>
-                  <p className="mac-muted" style={{ margin: 0 }}>
-                    {t.mcpCardDesc}
-                  </p>
-                  <pre className="mac-code">{mcpSnippet}</pre>
-                </div>
-
-                <div className="mac-card mac-stack-sm">
-                  <strong>{t.extCardTitle}</strong>
-                  <p className="mac-muted" style={{ margin: 0 }}>
-                    {t.extCardDescPrefix}
-                    <code>chrome://extensions</code> / <code>edge://extensions</code>
-                    {t.extCardDescMid}
-                    <code>D:\AI\projects\social-pilot\extension</code>
-                    {t.extCardDescSuffix}
-                  </p>
-                </div>
-              </div>
+              <SettingsView
+                lang={locale}
+                theme={themeMode}
+                density={density}
+                accounts={accounts}
+                personas={personas}
+                bridgeStatus={bridgeStatus}
+                audit={audit}
+                dashboard={summary}
+                busyKey={busyKey}
+                onChangeLang={setLocale}
+                onChangeTheme={setThemeMode}
+                onChangeDensity={setDensity}
+                onAddAccount={() =>
+                  setAccountModalState({ open: true, account: null })
+                }
+                onEditAccount={(account) =>
+                  setAccountModalState({ open: true, account })
+                }
+                onDeleteAccount={handleDeleteAccount}
+                onVerifyAccount={async (id) => {
+                  const acc = accounts.find((a) => a.id === id);
+                  await runAction(async () => {
+                    await api.verifyAccount(id);
+                    return t.noticeVerified(
+                      acc ? t.platforms[acc.platform].name : id
+                    );
+                  }, `verify-${id}`);
+                }}
+                onVerifyAll={async () => {
+                  await runAction(async () => {
+                    const results = await api.verifyAllAccounts();
+                    const okCount = results.filter((r) => r.ok).length;
+                    return isZh
+                      ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
+                      : `Verified ${okCount} / ${results.length} accounts.`;
+                  }, "verify-all");
+                }}
+                onCreatePersona={async (payload) => {
+                  await runAction(async () => {
+                    await api.createPersona(payload);
+                    return isZh ? "已创建新人设。" : "Persona created.";
+                  }, "create-persona");
+                }}
+                onUpdatePersona={async (id, patch) => {
+                  await runAction(async () => {
+                    await api.updatePersona(id, patch);
+                    return t.noticeSavedPersona;
+                  }, `update-persona-${id}`);
+                }}
+                onDeletePersona={async (id) => {
+                  await runAction(async () => {
+                    await api.deletePersona(id);
+                    return isZh ? "已删除人设。" : "Persona deleted.";
+                  }, `delete-persona-${id}`);
+                }}
+                onExportWorkspace={handleExportWorkspace}
+                onOpenGuide={() => setGuideOpen(true)}
+              />
             )}
           </div>
         </main>
       </div>
+
+      {/* Overlays: AccountModal, DraftEditorModal, CommandPalette, QuickGuideDrawer */}
+      <AccountModal
+        open={accountModalState.open}
+        initialAccount={accountModalState.account}
+        defaultPlatform={accountModalState.defaultPlatform}
+        locale={locale}
+        busy={busy}
+        onClose={() => setAccountModalState({ open: false })}
+        onSave={handleSaveAccount}
+        onDelete={handleDeleteAccount}
+      />
+
+      <DraftEditorModal
+        open={draftModalState.open}
+        draft={draftModalState.draft}
+        accounts={accounts}
+        defaultPlatform={draftModalState.defaultPlatform}
+        locale={locale}
+        busy={busy}
+        onClose={() => setDraftModalState({ open: false })}
+        onSave={handleSaveDraft}
+        onCreate={handleCreateDraft}
+        onDelete={handleDeleteDraft}
+        onResubmit={handleResubmitDraft}
+      />
+
+      <CommandPalette
+        open={cmdkOpen}
+        locale={locale}
+        items={commandItems}
+        onClose={() => setCmdkOpen(false)}
+      />
+
+      <QuickGuideDrawer
+        open={guideOpen}
+        locale={locale}
+        summary={summary}
+        accounts={accounts}
+        bridgeStatus={bridgeStatus}
+        onClose={() => setGuideOpen(false)}
+        onOpenSettings={() => {
+          setGuideOpen(false);
+          navigateWorkspace("settings");
+        }}
+        onOpenAddAccount={(pid) => {
+          setGuideOpen(false);
+          setAccountModalState({ open: true, account: null, defaultPlatform: pid });
+        }}
+        onExportWorkspace={handleExportWorkspace}
+      />
     </div>
   );
 }

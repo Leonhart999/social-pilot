@@ -1,8 +1,10 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { SocialPilotService } from "../core/service.js";
-import { ALL_PLATFORMS } from "../shared/platform-rules.js";
+import { ALL_PLATFORMS, PLATFORM_RULES } from "../shared/platform-rules.js";
 import type { PlatformId } from "../shared/types.js";
 
 const PlatformEnum = z.enum(ALL_PLATFORMS as [PlatformId, ...PlatformId[]]);
@@ -121,11 +123,52 @@ export function createSocialPilotMcpServer(service: SocialPilotService): McpServ
     }
   );
 
+  server.tool(
+    "get_platform_rules",
+    "Return platform capability limits, quotas, default auth channels, and publishing rules, optionally filtered to a single platform.",
+    {
+      platform: PlatformEnum.optional(),
+    },
+    async ({ platform }) => {
+      const payload = platform ? PLATFORM_RULES[platform] : PLATFORM_RULES;
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
+    "verify_account",
+    "Verify credentials or browser bridge connectivity for a configured social media account.",
+    {
+      accountId: z.string().min(1),
+    },
+    async ({ accountId }) => {
+      const result = await service.verifyAccount(accountId);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
+    "list_audit_logs",
+    "List recent SocialPilot audit log entries in reverse chronological order.",
+    {
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    async ({ limit }) => ({
+      content: [{ type: "text", text: JSON.stringify(service.listAuditLogs(limit), null, 2) }],
+    })
+  );
+
   return server;
 }
 
-const isDirectEntry =
-  process.argv[1] && (process.argv[1].endsWith("server.ts") || process.argv[1].endsWith("server.js"));
+const isDirectEntry = Boolean(
+  process.argv[1] &&
+    path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+);
 
 if (isDirectEntry) {
   const service = new SocialPilotService({

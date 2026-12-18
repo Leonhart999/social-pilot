@@ -9,7 +9,7 @@ export function seedDemoData(store:SocialPilotStore):void {
     for (const platform of platforms) {
       const id="demo-"+platform;
       if (!store.accounts.get(id)) store.accounts.create({id,platform,handle:"fieldnotes",displayName:"Field Notes Studio",
-        channel:platform==="x" || platform==="bluesky" ? "official_api":"browser_bridge",status:"disconnected",configJson:{demo:true},
+        channel:platform==="x" || platform==="bluesky" || platform==="wechat_mp" ? "official_api":"browser_bridge",status:"disconnected",configJson:{demo:true},
         lastVerifiedAt:null,lastError:null,createdAt:now,updatedAt:now});
     }
     if(!store.personas.get("demo-persona")) store.personas.create({id:"demo-persona",name:"Studio maintainer",bio:"Building Field Notes in public.",

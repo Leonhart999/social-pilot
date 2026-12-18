@@ -8,7 +8,11 @@ export function openDatabase(dbPath = "data/social-pilot.sqlite"): DatabaseSync 
   if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   try {
-    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    db.exec("PRAGMA busy_timeout = 5000;");
+    if (dbPath !== ":memory:") {
+      db.exec("PRAGMA journal_mode = WAL;");
+    }
+    db.exec("BEGIN IMMEDIATE");
     for (const name of collections) db.exec(`CREATE TABLE IF NOT EXISTS ${name} (
       id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL CHECK(json_valid(body) AND json_type(body,'$.id') IS 'text' AND json_extract(body,'$.id')=id)
     ) STRICT`);

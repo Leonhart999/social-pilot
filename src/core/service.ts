@@ -8,11 +8,13 @@ import { seedDemoData } from "../db/seed.js";
 import { BridgeWsHub } from "../providers/bridge-hub.js";
 import { createDefaultProviderRegistry, type ProviderRegistry } from "../providers/registry.js";
 import { evaluatePostGuardrails } from "../shared/guardrails.js";
-import { getPlatformRule } from "../shared/platform-rules.js";
+import { ALL_PLATFORMS, getPlatformRule } from "../shared/platform-rules.js";
 import type {
   ApprovalItem,
   AuditLogEntry,
   AuthChannel,
+  CommentCategory,
+  CommentStatus,
   InboxComment,
   PersonaProfile,
   PlatformId,
@@ -20,6 +22,26 @@ import type {
   PromoSourceInput,
   SocialAccount,
 } from "../shared/types.js";
+
+const SECRET_KEY_PATTERN = /secret|token|password|cookie|private|bearer|key|auth/i;
+
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSecrets(item));
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (SECRET_KEY_PATTERN.test(k) && v !== null && v !== undefined && v !== "") {
+        out[k] = "***";
+      } else {
+        out[k] = redactSecrets(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
 
 export interface SocialPilotServiceOptions {
   dbPath?: string;
@@ -77,6 +99,50 @@ export class SocialPilotService {
       llmMode: this.llm.mockMode ? "offline_heuristic" : "anthropic_api",
       primaryModel: this.llm.primaryModel,
       triageModel: this.llm.triageModel,
+    };
+  }
+
+  getDailyQuotas(): Array<{
+    platform: PlatformId;
+    publishUsed: number;
+    publishLimit: number;
+    replyUsed: number;
+    replyLimit: number;
+  }> {
+    const today = new Date().toISOString().slice(0, 10);
+    const accounts = this.store.accounts.list();
+    return ALL_PLATFORMS.map((platform) => {
+      const rule = getPlatformRule(platform);
+      const platformAccounts = accounts.filter((a) => a.platform === platform);
+      let publishUsed = 0;
+      let replyUsed = 0;
+      for (const acc of platformAccounts) {
+        publishUsed += this.store.rateLimits.getDailyUsage(acc.id, "publish_post", today);
+        replyUsed += this.store.rateLimits.getDailyUsage(acc.id, "reply_comment", today);
+      }
+      return {
+        platform,
+        publishUsed,
+        publishLimit: rule.dailyPostQuota,
+        replyUsed,
+        replyLimit: rule.dailyReplyQuota,
+      };
+    });
+  }
+
+  exportWorkspace() {
+    const accounts = this.store.accounts.list().map((acc) => ({
+      ...acc,
+      configJson: redactSecrets(acc.configJson) as Record<string, unknown>,
+    }));
+    return {
+      exportedAt: new Date().toISOString(),
+      version: "0.2.0",
+      accounts,
+      personas: this.store.personas.list(),
+      drafts: this.store.drafts.list(),
+      auditCount: this.store.auditLogs.list().length,
+      summary: this.getDashboardSummary(),
     };
   }
 
@@ -170,6 +236,49 @@ export class SocialPilotService {
     return { account: updated, ok: res.ok, error: res.error };
   }
 
+  deleteAccount(id: string): { deleted: boolean; id: string } {
+    const existing = this.store.accounts.get(id);
+    if (!existing) throw new Error(`Account not found: ${id}`);
+    this.store.accounts.delete(id);
+    this.logAudit({
+      actor: "user",
+      action: "account.delete",
+      platform: existing.platform,
+      targetId: id,
+      status: "ok",
+      detailJson: { handle: existing.handle },
+    });
+    return { deleted: true, id };
+  }
+
+  async verifyAllAccounts(): Promise<
+    Array<{ accountId: string; platform: PlatformId; ok: boolean; status: string; message: string }>
+  > {
+    const accounts = this.store.accounts.list();
+    const settled = await Promise.allSettled(accounts.map((acc) => this.verifyAccount(acc.id)));
+    return settled.map((result, idx) => {
+      const acc = accounts[idx]!;
+      if (result.status === "fulfilled") {
+        const { account, ok, error } = result.value;
+        return {
+          accountId: account.id,
+          platform: account.platform,
+          ok,
+          status: account.status,
+          message: ok ? `Connected as ${account.handle}` : (error ?? `Status: ${account.status}`),
+        };
+      }
+      const errMsg = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      return {
+        accountId: acc.id,
+        platform: acc.platform,
+        ok: false,
+        status: "error",
+        message: errMsg,
+      };
+    });
+  }
+
   // --- Personas ---
 
   listPersonas(): PersonaProfile[] {
@@ -202,13 +311,66 @@ export class SocialPilotService {
     return def;
   }
 
+  createPersona(input: {
+    name: string;
+    bio?: string;
+    toneGuidelines?: string;
+    styleExamples?: string[];
+    projectFaq?: string;
+    bannedWords?: string[];
+    autoReplyCategories?: CommentCategory[];
+    isDefault?: boolean;
+  }): PersonaProfile {
+    const now = new Date().toISOString();
+    const existingAll = this.store.personas.list();
+    const isDefault = input.isDefault ?? existingAll.length === 0;
+    if (isDefault) {
+      for (const p of existingAll) {
+        if (p.isDefault) {
+          this.store.personas.update({ ...p, isDefault: false, updatedAt: now });
+        }
+      }
+    }
+    const created: PersonaProfile = {
+      id: `persona-${crypto.randomUUID().slice(0, 8)}`,
+      name: input.name,
+      bio: input.bio ?? "",
+      toneGuidelines: input.toneGuidelines ?? "",
+      styleExamples: input.styleExamples ?? [],
+      projectFaq: input.projectFaq ?? "",
+      bannedWords: input.bannedWords ?? [],
+      autoReplyCategories: input.autoReplyCategories ?? ["praise"],
+      isDefault,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.personas.create(created);
+    this.logAudit({
+      actor: "user",
+      action: "persona.create",
+      platform: null,
+      targetId: created.id,
+      status: "ok",
+      detailJson: { name: created.name, isDefault: created.isDefault },
+    });
+    return created;
+  }
+
   updatePersona(id: string, patch: Partial<Omit<PersonaProfile, "id" | "createdAt">>): PersonaProfile {
     const existing = this.store.personas.get(id);
     if (!existing) throw new Error(`Persona not found: ${id}`);
+    const now = new Date().toISOString();
+    if (patch.isDefault === true) {
+      for (const p of this.store.personas.list()) {
+        if (p.id !== id && p.isDefault) {
+          this.store.personas.update({ ...p, isDefault: false, updatedAt: now });
+        }
+      }
+    }
     const updated: PersonaProfile = {
       ...existing,
       ...patch,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
     this.store.personas.update(updated);
     this.logAudit({
@@ -220,6 +382,31 @@ export class SocialPilotService {
       detailJson: { name: updated.name },
     });
     return updated;
+  }
+
+  deletePersona(id: string): { deleted: boolean; id: string } {
+    const existing = this.store.personas.get(id);
+    if (!existing) throw new Error(`Persona not found: ${id}`);
+    const all = this.store.personas.list();
+    if (all.length <= 1) {
+      throw new Error("Cannot delete the last remaining persona.");
+    }
+    this.store.personas.delete(id);
+    if (existing.isDefault) {
+      const next = all.find((p) => p.id !== id);
+      if (next) {
+        this.store.personas.update({ ...next, isDefault: true, updatedAt: new Date().toISOString() });
+      }
+    }
+    this.logAudit({
+      actor: "user",
+      action: "persona.delete",
+      platform: null,
+      targetId: id,
+      status: "ok",
+      detailJson: { name: existing.name },
+    });
+    return { deleted: true, id };
   }
 
   // --- Work-to-Promo & Drafts ---
@@ -299,9 +486,86 @@ export class SocialPilotService {
     return platform ? all.filter((d) => d.platform === platform) : all;
   }
 
+  createDraft(input: {
+    platform: PlatformId;
+    accountId?: string | null;
+    title?: string | null;
+    body: string;
+    tags?: string[];
+    mediaPaths?: string[];
+    followUpComment?: string | null;
+  }): { draft: PostDraft; approval: ApprovalItem | null } {
+    const persona = this.getDefaultPersona();
+    const accountId =
+      input.accountId ??
+      this.store.accounts.list().find((a) => a.platform === input.platform)?.id ??
+      null;
+    const title = input.title ?? null;
+    const guard = evaluatePostGuardrails({
+      platform: input.platform,
+      title,
+      body: input.body,
+      customBannedWords: persona.bannedWords,
+    });
+    const now = new Date().toISOString();
+    const isBlocked = guard.tier === "L2_BLOCKED";
+    const draft: PostDraft = {
+      id: `draft-${crypto.randomUUID().slice(0, 8)}`,
+      campaignId: null,
+      accountId,
+      platform: input.platform,
+      title,
+      body: input.body,
+      tags: input.tags ?? [],
+      mediaPaths: input.mediaPaths ?? [],
+      followUpComment: input.followUpComment ?? null,
+      status: isBlocked ? "rejected" : "pending_approval",
+      approvalTier: guard.tier,
+      warnings: [...guard.warnings, ...guard.injectionReasons],
+      externalPostId: null,
+      externalUrl: null,
+      scheduledAt: null,
+      publishedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.drafts.create(draft);
+
+    let approval: ApprovalItem | null = null;
+    if (!isBlocked) {
+      approval = this.store.approvalQueue.create({
+        id: `appr-${crypto.randomUUID().slice(0, 8)}`,
+        actionType: "publish_post",
+        targetId: draft.id,
+        platform: draft.platform,
+        accountId: draft.accountId,
+        tier: draft.approvalTier,
+        status: "pending",
+        summary: `Publish ${draft.platform} post: ${(draft.title ?? draft.body).slice(0, 72)}`,
+        payloadJson: { draftId: draft.id, manual: true },
+        warnings: draft.warnings,
+        decisionNote: null,
+        createdAt: now,
+        decidedAt: null,
+        executedAt: null,
+      });
+    }
+
+    this.logAudit({
+      actor: "user",
+      action: "draft.create",
+      platform: draft.platform,
+      targetId: draft.id,
+      status: isBlocked ? "blocked" : "ok",
+      detailJson: { approvalId: approval?.id ?? null, approvalTier: draft.approvalTier },
+    });
+
+    return { draft, approval };
+  }
+
   updateDraft(
     id: string,
-    patch: Partial<Pick<PostDraft, "title" | "body" | "tags" | "followUpComment" | "accountId">>
+    patch: Partial<Pick<PostDraft, "title" | "body" | "tags" | "mediaPaths" | "followUpComment" | "accountId">>
   ): PostDraft {
     const existing = this.store.drafts.get(id);
     if (!existing) throw new Error(`Draft not found: ${id}`);
@@ -314,17 +578,135 @@ export class SocialPilotService {
       body: nextBody,
       customBannedWords: persona.bannedWords,
     });
+    const now = new Date().toISOString();
+    const isBlocked = guard.tier === "L2_BLOCKED";
+    const warnings = [...guard.warnings, ...guard.injectionReasons];
     const updated: PostDraft = {
       ...existing,
       ...patch,
       title: nextTitle,
       body: nextBody,
+      status: isBlocked ? "rejected" : existing.status,
       approvalTier: guard.tier,
-      warnings: [...guard.warnings, ...guard.injectionReasons],
-      updatedAt: new Date().toISOString(),
+      warnings,
+      updatedAt: now,
     };
     this.store.drafts.update(updated);
+
+    for (const appr of this.store.approvalQueue.list()) {
+      if (appr.actionType === "publish_post" && appr.targetId === id && appr.status === "pending") {
+        if (isBlocked) {
+          this.store.approvalQueue.update({
+            ...appr,
+            tier: "L2_BLOCKED",
+            status: "rejected",
+            decisionNote: "Auto-rejected: edited draft triggered L2_BLOCKED guardrail",
+            warnings,
+            decidedAt: now,
+          });
+        } else {
+          this.store.approvalQueue.update({
+            ...appr,
+            tier: updated.approvalTier,
+            summary: `Publish ${updated.platform} post: ${(updated.title ?? updated.body).slice(0, 72)}`,
+            warnings,
+          });
+        }
+      }
+    }
+
     return updated;
+  }
+
+  deleteDraft(id: string): { deleted: boolean; id: string } {
+    const existing = this.store.drafts.get(id);
+    if (!existing) throw new Error(`Draft not found: ${id}`);
+    const now = new Date().toISOString();
+    for (const appr of this.store.approvalQueue.list()) {
+      if (appr.actionType === "publish_post" && appr.targetId === id && appr.status === "pending") {
+        this.store.approvalQueue.update({
+          ...appr,
+          status: "rejected",
+          decisionNote: "Draft deleted",
+          decidedAt: now,
+        });
+      }
+    }
+    this.store.drafts.delete(id);
+    this.logAudit({
+      actor: "user",
+      action: "draft.delete",
+      platform: existing.platform,
+      targetId: id,
+      status: "ok",
+      detailJson: { title: existing.title },
+    });
+    return { deleted: true, id };
+  }
+
+  resubmitDraft(id: string): { draft: PostDraft; approval: ApprovalItem | null } {
+    const existing = this.store.drafts.get(id);
+    if (!existing) throw new Error(`Draft not found: ${id}`);
+    const persona = this.getDefaultPersona();
+    const guard = evaluatePostGuardrails({
+      platform: existing.platform,
+      title: existing.title,
+      body: existing.body,
+      customBannedWords: persona.bannedWords,
+    });
+    const now = new Date().toISOString();
+    const isBlocked = guard.tier === "L2_BLOCKED";
+    const updatedDraft: PostDraft = {
+      ...existing,
+      status: isBlocked ? "rejected" : "pending_approval",
+      approvalTier: guard.tier,
+      warnings: [...guard.warnings, ...guard.injectionReasons],
+      updatedAt: now,
+    };
+    this.store.drafts.update(updatedDraft);
+
+    let approval: ApprovalItem | null = null;
+    if (!isBlocked) {
+      const existingPending = this.store.approvalQueue
+        .list()
+        .find((a) => a.actionType === "publish_post" && a.targetId === id && a.status === "pending");
+      if (existingPending) {
+        approval = this.store.approvalQueue.update({
+          ...existingPending,
+          tier: updatedDraft.approvalTier,
+          summary: `Publish ${updatedDraft.platform} post: ${(updatedDraft.title ?? updatedDraft.body).slice(0, 72)}`,
+          warnings: updatedDraft.warnings,
+        });
+      } else {
+        approval = this.store.approvalQueue.create({
+          id: `appr-${crypto.randomUUID().slice(0, 8)}`,
+          actionType: "publish_post",
+          targetId: updatedDraft.id,
+          platform: updatedDraft.platform,
+          accountId: updatedDraft.accountId,
+          tier: updatedDraft.approvalTier,
+          status: "pending",
+          summary: `Publish ${updatedDraft.platform} post: ${(updatedDraft.title ?? updatedDraft.body).slice(0, 72)}`,
+          payloadJson: { draftId: updatedDraft.id, resubmitted: true },
+          warnings: updatedDraft.warnings,
+          decisionNote: null,
+          createdAt: now,
+          decidedAt: null,
+          executedAt: null,
+        });
+      }
+    }
+
+    this.logAudit({
+      actor: "user",
+      action: "draft.resubmit",
+      platform: updatedDraft.platform,
+      targetId: updatedDraft.id,
+      status: isBlocked ? "blocked" : "ok",
+      detailJson: { approvalId: approval?.id ?? null, approvalTier: updatedDraft.approvalTier },
+    });
+
+    return { draft: updatedDraft, approval };
   }
 
   // --- Inbox Comments & Triage ---
@@ -512,6 +894,81 @@ export class SocialPilotService {
     return { processed, blocked, approvalsCreated };
   }
 
+  updateInboxComment(
+    id: string,
+    patch: { status?: CommentStatus; manualReply?: string }
+  ): InboxComment {
+    const existing = this.store.inboxComments.get(id);
+    if (!existing) throw new Error(`Comment not found: ${id}`);
+    const now = new Date().toISOString();
+    const trimmedReply = patch.manualReply?.trim();
+
+    let nextStatus = patch.status ?? existing.status;
+    let nextSuggestedReply = existing.suggestedReply;
+
+    if (trimmedReply) {
+      nextSuggestedReply = trimmedReply;
+      if (!patch.status) {
+        nextStatus = "reply_pending_approval";
+      }
+      const existingPending = this.store.approvalQueue
+        .list()
+        .find((a) => a.actionType === "reply_comment" && a.targetId === id && a.status === "pending");
+      if (existingPending) {
+        this.store.approvalQueue.update({
+          ...existingPending,
+          summary: `Reply to ${existing.authorName} on ${existing.platform}: ${trimmedReply.slice(0, 72)}`,
+          payloadJson: { ...existingPending.payloadJson, commentId: id, replyText: trimmedReply },
+        });
+      } else {
+        this.store.approvalQueue.create({
+          id: `appr-${crypto.randomUUID().slice(0, 8)}`,
+          actionType: "reply_comment",
+          targetId: existing.id,
+          platform: existing.platform,
+          accountId: existing.accountId,
+          tier: "L1_APPROVAL",
+          status: "pending",
+          summary: `Reply to ${existing.authorName} on ${existing.platform}: ${trimmedReply.slice(0, 72)}`,
+          payloadJson: { commentId: existing.id, replyText: trimmedReply, manual: true },
+          warnings: [],
+          decisionNote: null,
+          createdAt: now,
+          decidedAt: null,
+          executedAt: null,
+        });
+      }
+    } else if (patch.status === "ignored") {
+      for (const appr of this.store.approvalQueue.list()) {
+        if (appr.actionType === "reply_comment" && appr.targetId === id && appr.status === "pending") {
+          this.store.approvalQueue.update({
+            ...appr,
+            status: "rejected",
+            decisionNote: "Comment ignored",
+            decidedAt: now,
+          });
+        }
+      }
+    }
+
+    const updated: InboxComment = {
+      ...existing,
+      status: nextStatus,
+      suggestedReply: nextSuggestedReply,
+      updatedAt: now,
+    };
+    this.store.inboxComments.update(updated);
+    this.logAudit({
+      actor: "user",
+      action: "inbox.update",
+      platform: existing.platform,
+      targetId: id,
+      status: "ok",
+      detailJson: { status: updated.status, hasManualReply: Boolean(trimmedReply) },
+    });
+    return updated;
+  }
+
   // --- Approvals & Execution ---
 
   listApprovals(status?: ApprovalItem["status"]): ApprovalItem[] {
@@ -532,6 +989,9 @@ export class SocialPilotService {
     if (item.status === "executed") {
       return { approval: item, ok: true };
     }
+    if (item.status !== "pending") {
+      throw new Error(`Cannot approve item with status: ${item.status}`);
+    }
 
     const account =
       (item.accountId ? this.store.accounts.get(item.accountId) : undefined) ??
@@ -542,10 +1002,23 @@ export class SocialPilotService {
 
     const rule = getPlatformRule(item.platform);
     const quota = item.actionType === "publish_post" ? rule.dailyPostQuota : rule.dailyReplyQuota;
+    const quotaNow = new Date();
+    const quotaDay = quotaNow.toISOString().slice(0, 10);
+    let quotaConsumed = false;
+    let providerSucceeded = false;
+    let quotaRefunded = false;
+    const refundQuotaOnce = () => {
+      if (quotaConsumed && !providerSucceeded && !quotaRefunded) {
+        quotaRefunded = true;
+        this.store.rateLimits.decrementDailyQuota(account.id, item.actionType, quotaDay);
+      }
+    };
+
     const withinQuota = this.store.rateLimits.incrementAndCheckDailyQuota(
       account.id,
       item.actionType,
-      quota
+      quota,
+      quotaNow
     );
     if (!withinQuota) {
       const err = `Daily quota exceeded for ${rule.displayName} (${item.actionType}, limit ${quota}/day).`;
@@ -559,27 +1032,82 @@ export class SocialPilotService {
       });
       return { approval: item, ok: false, error: err };
     }
+    quotaConsumed = true;
 
     const provider = this.providers.get(item.platform);
     const now = new Date().toISOString();
 
-    if (item.actionType === "publish_post") {
-      const draft = this.store.drafts.get(item.targetId);
-      if (!draft) throw new Error(`Target draft not found: ${item.targetId}`);
-      const res = await provider.publishPost(account, draft);
-      const updatedDraft: PostDraft = {
-        ...draft,
-        status: res.ok ? (res.mode === "draft_pushed" ? "draft_pushed" : "published") : "failed",
-        externalPostId: res.externalPostId ?? draft.externalPostId,
-        externalUrl: res.externalUrl ?? draft.externalUrl,
-        publishedAt: res.ok ? now : draft.publishedAt,
+    try {
+      if (item.actionType === "publish_post") {
+        const draft = this.store.drafts.get(item.targetId);
+        if (!draft) throw new Error(`Target draft not found: ${item.targetId}`);
+        if (draft.approvalTier === "L2_BLOCKED") {
+          throw new Error("Cannot approve an L2_BLOCKED draft.");
+        }
+        const res = await provider.publishPost(account, draft);
+        if (res.ok) {
+          providerSucceeded = true;
+        } else {
+          refundQuotaOnce();
+        }
+        const updatedDraft: PostDraft = {
+          ...draft,
+          status: res.ok ? (res.mode === "draft_pushed" ? "draft_pushed" : "published") : "failed",
+          externalPostId: res.externalPostId ?? draft.externalPostId,
+          externalUrl: res.externalUrl ?? draft.externalUrl,
+          publishedAt: res.ok ? now : draft.publishedAt,
+          updatedAt: now,
+        };
+        this.store.drafts.update(updatedDraft);
+
+        const updatedApproval: ApprovalItem = {
+          ...item,
+          status: res.ok ? "executed" : "failed",
+          decisionNote: decisionNote ?? null,
+          decidedAt: now,
+          executedAt: res.ok ? now : null,
+        };
+        this.store.approvalQueue.update(updatedApproval);
+        this.logAudit({
+          actor: "user",
+          action: "post.publish",
+          platform: item.platform,
+          targetId: draft.id,
+          status: res.ok ? "ok" : "error",
+          detailJson: { mode: res.mode, externalUrl: res.externalUrl ?? null, error: res.error ?? null },
+        });
+        return { approval: updatedApproval, ok: res.ok, error: res.error };
+      }
+
+      // reply_comment
+      const comment = this.store.inboxComments.get(item.targetId);
+      if (!comment) throw new Error(`Target comment not found: ${item.targetId}`);
+      const replyText =
+        overrideReplyText?.trim() ||
+        (typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "") ||
+        comment.suggestedReply ||
+        "";
+      if (!replyText) throw new Error("Reply text is empty.");
+
+      const res = await provider.replyComment(account, comment, replyText);
+      if (res.ok) {
+        providerSucceeded = true;
+      } else {
+        refundQuotaOnce();
+      }
+      const updatedComment: InboxComment = {
+        ...comment,
+        status: res.ok ? "replied" : comment.status,
+        repliedText: res.ok ? replyText : comment.repliedText,
+        repliedAt: res.ok ? now : comment.repliedAt,
         updatedAt: now,
       };
-      this.store.drafts.update(updatedDraft);
+      this.store.inboxComments.update(updatedComment);
 
       const updatedApproval: ApprovalItem = {
         ...item,
         status: res.ok ? "executed" : "failed",
+        payloadJson: { ...item.payloadJson, replyText },
         decisionNote: decisionNote ?? null,
         decidedAt: now,
         executedAt: res.ok ? now : null,
@@ -587,53 +1115,59 @@ export class SocialPilotService {
       this.store.approvalQueue.update(updatedApproval);
       this.logAudit({
         actor: "user",
-        action: "post.publish",
+        action: "comment.reply",
         platform: item.platform,
-        targetId: draft.id,
+        targetId: comment.id,
         status: res.ok ? "ok" : "error",
-        detailJson: { mode: res.mode, externalUrl: res.externalUrl ?? null, error: res.error ?? null },
+        detailJson: { mode: res.mode, externalReplyId: res.externalReplyId ?? null, error: res.error ?? null },
       });
       return { approval: updatedApproval, ok: res.ok, error: res.error };
+    } catch (err) {
+      refundQuotaOnce();
+      throw err;
     }
+  }
 
-    // reply_comment
-    const comment = this.store.inboxComments.get(item.targetId);
-    if (!comment) throw new Error(`Target comment not found: ${item.targetId}`);
-    const replyText =
-      overrideReplyText?.trim() ||
-      (typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "") ||
-      comment.suggestedReply ||
-      "";
-    if (!replyText) throw new Error("Reply text is empty.");
+  async batchDecideApprovals(
+    ids: string[],
+    decision: "approve" | "reject",
+    decisionNote?: string
+  ): Promise<{ succeeded: string[]; failed: Array<{ id: string; error: string }> }> {
+    const succeeded: string[] = [];
+    const failed: Array<{ id: string; error: string }> = [];
+    for (const id of ids) {
+      try {
+        if (decision === "approve") {
+          const res = await this.approveAction(id, decisionNote);
+          if (res.ok) {
+            succeeded.push(id);
+          } else {
+            failed.push({ id, error: res.error ?? "Approval execution failed" });
+          }
+        } else {
+          this.rejectAction(id, decisionNote);
+          succeeded.push(id);
+        }
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    return { succeeded, failed };
+  }
 
-    const res = await provider.replyComment(account, comment, replyText);
-    const updatedComment: InboxComment = {
-      ...comment,
-      status: res.ok ? "replied" : comment.status,
-      repliedText: res.ok ? replyText : comment.repliedText,
-      repliedAt: res.ok ? now : comment.repliedAt,
-      updatedAt: now,
-    };
-    this.store.inboxComments.update(updatedComment);
-
-    const updatedApproval: ApprovalItem = {
+  async retryApproval(id: string): Promise<{ approval: ApprovalItem; ok: boolean; error?: string }> {
+    const item = this.store.approvalQueue.get(id);
+    if (!item) throw new Error(`Approval item not found: ${id}`);
+    if (item.status !== "failed") {
+      throw new Error(`Approval item ${id} is not in failed status (current: ${item.status}).`);
+    }
+    this.store.approvalQueue.update({
       ...item,
-      status: res.ok ? "executed" : "failed",
-      payloadJson: { ...item.payloadJson, replyText },
-      decisionNote: decisionNote ?? null,
-      decidedAt: now,
-      executedAt: res.ok ? now : null,
-    };
-    this.store.approvalQueue.update(updatedApproval);
-    this.logAudit({
-      actor: "user",
-      action: "comment.reply",
-      platform: item.platform,
-      targetId: comment.id,
-      status: res.ok ? "ok" : "error",
-      detailJson: { mode: res.mode, externalReplyId: res.externalReplyId ?? null, error: res.error ?? null },
+      status: "pending",
+      decidedAt: null,
+      executedAt: null,
     });
-    return { approval: updatedApproval, ok: res.ok, error: res.error };
+    return this.approveAction(id, item.decisionNote ?? undefined);
   }
 
   rejectAction(approvalId: string, decisionNote?: string): ApprovalItem {
@@ -672,8 +1206,12 @@ export class SocialPilotService {
   }
 
   listAuditLogs(limit = 100): AuditLogEntry[] {
+    if (!Number.isFinite(limit) || limit <= 0) {
+      return [];
+    }
+    const n = Math.min(Math.floor(limit), 1000);
     const all = this.store.auditLogs.list();
-    return all.slice(-limit).reverse();
+    return all.slice(-n).reverse();
   }
 
   async close(): Promise<void> {

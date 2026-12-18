@@ -164,10 +164,10 @@ export class OfficialBlueskyProvider implements SocialProvider {
 
   async replyComment(
     account: SocialAccount,
-    _comment: InboxComment,
-    _replyText: string
+    comment: InboxComment,
+    replyText: string
   ): Promise<ProviderReplyResult> {
-    const { identifier, appPassword } = this.getCreds(account);
+    const { pds, identifier, appPassword } = this.getCreds(account);
     if (isSimulatedAccount(account) || !identifier || !appPassword) {
       return {
         ok: true,
@@ -175,10 +175,102 @@ export class OfficialBlueskyProvider implements SocialProvider {
         externalReplyId: `sim-bsky-reply-${crypto.randomUUID().slice(0, 8)}`,
       };
     }
-    return {
-      ok: false,
-      mode: "replied",
-      error: "Live Bluesky threaded reply requires parent CID lookup (use simulated mode or extend with getPosts).",
-    };
+
+    const targetUri = comment.externalCommentId?.startsWith("at://")
+      ? comment.externalCommentId
+      : comment.externalPostId;
+    if (!targetUri) {
+      return {
+        ok: false,
+        mode: "replied",
+        error: "Missing Bluesky post URI for threaded reply.",
+      };
+    }
+
+    try {
+      const session = await this.createSession(pds, identifier, appPassword);
+      const postsRes = await fetch(
+        `${pds}/xrpc/app.bsky.feed.getPosts?uris=${encodeURIComponent(targetUri)}`,
+        {
+          headers: { Authorization: `Bearer ${session.accessJwt}` },
+        }
+      );
+      if (!postsRes.ok) {
+        return {
+          ok: false,
+          mode: "replied",
+          error: `Bluesky getPosts failed (${postsRes.status})`,
+        };
+      }
+
+      const postsData = (await postsRes.json()) as {
+        posts?: Array<{
+          uri?: string;
+          cid?: string;
+          record?: {
+            reply?: {
+              root?: { uri?: string; cid?: string };
+              parent?: { uri?: string; cid?: string };
+            };
+          };
+        }>;
+      };
+      const parentPost = postsData.posts?.[0];
+      if (!parentPost?.uri || !parentPost?.cid) {
+        return {
+          ok: false,
+          mode: "replied",
+          error: `Bluesky parent post not found for URI: ${targetUri}`,
+        };
+      }
+
+      const parentRef = { uri: parentPost.uri, cid: parentPost.cid };
+      const existingRoot = parentPost.record?.reply?.root;
+      const rootRef =
+        existingRoot?.uri && existingRoot?.cid
+          ? { uri: existingRoot.uri, cid: existingRoot.cid }
+          : parentRef;
+
+      const createRes = await fetch(`${pds}/xrpc/com.atproto.repo.createRecord`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.accessJwt}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          repo: session.did,
+          collection: "app.bsky.feed.post",
+          record: {
+            $type: "app.bsky.feed.post",
+            text: replyText.slice(0, 300),
+            reply: {
+              root: rootRef,
+              parent: parentRef,
+            },
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      });
+      if (!createRes.ok) {
+        return {
+          ok: false,
+          mode: "replied",
+          error: `Bluesky reply failed (${createRes.status})`,
+        };
+      }
+
+      const created = (await createRes.json()) as { uri?: string };
+      return {
+        ok: true,
+        mode: "replied",
+        externalReplyId: created.uri,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        mode: "replied",
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 }

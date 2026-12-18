@@ -16,6 +16,7 @@ export interface BridgeClientState {
   clientId: string;
   connectedAt: string;
   lastSeenAt: string;
+  lastPingAt: string | null;
   platforms: BridgeTabInfo[];
 }
 
@@ -73,6 +74,7 @@ export class BridgeWsHub {
       clientId: `ext-${crypto.randomUUID().slice(0, 8)}`,
       connectedAt: now,
       lastSeenAt: now,
+      lastPingAt: null,
       platforms: [],
     };
     this.clients.set(ws, state);
@@ -99,7 +101,11 @@ export class BridgeWsHub {
       }
 
       if (msg.type === "ping") {
-        ws.send(JSON.stringify({ type: "pong", timestamp: new Date().toISOString() }));
+        const ts = new Date().toISOString();
+        if (current) {
+          current.lastPingAt = ts;
+        }
+        ws.send(JSON.stringify({ type: "pong", ts }));
         return;
       }
 
@@ -127,18 +133,26 @@ export class BridgeWsHub {
 
   getStatus(): {
     connectedClients: number;
+    connectedCount: number;
+    lastPingAt: string | null;
     clients: BridgeClientState[];
     availablePlatforms: PlatformId[];
   } {
     const list = [...this.clients.values()];
     const platforms = new Set<PlatformId>();
+    let lastPingAt: string | null = null;
     for (const c of list) {
+      if (c.lastPingAt && (!lastPingAt || c.lastPingAt > lastPingAt)) {
+        lastPingAt = c.lastPingAt;
+      }
       for (const p of c.platforms) {
         if (p.loggedIn) platforms.add(p.platform);
       }
     }
     return {
       connectedClients: list.length,
+      connectedCount: list.length,
+      lastPingAt,
       clients: list,
       availablePlatforms: [...platforms],
     };
@@ -192,15 +206,21 @@ export class BridgeWsHub {
         timer,
       });
 
-      ws.send(
-        JSON.stringify({
-          type: "rpc_request",
-          requestId,
-          platform,
-          method,
-          params,
-        })
-      );
+      try {
+        ws.send(
+          JSON.stringify({
+            type: "rpc_request",
+            requestId,
+            platform,
+            method,
+            params,
+          })
+        );
+      } catch (err) {
+        clearTimeout(timer);
+        this.pending.delete(requestId);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
     });
   }
 

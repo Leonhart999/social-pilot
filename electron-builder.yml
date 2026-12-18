@@ -3,6 +3,9 @@ productName: SocialPilot
 directories:
   output: release
 asar: true
+asarUnpack:
+  - desktop/electron/icon.png
+  - desktop/electron/icon.ico
 files:
   - dist/**/*
   - web/dist/**/*

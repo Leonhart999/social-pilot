@@ -10,6 +10,14 @@ import type {
 } from "../shared/types.js";
 import { getConfigString, isSimulatedAccount, type SocialProvider } from "./base.js";
 
+interface CachedAccessToken {
+  accessToken: string;
+  expiresAt: number;
+}
+
+const TOKEN_REFRESH_BUFFER_MS = 120_000;
+const DEFAULT_TOKEN_TTL_SECONDS = 7200;
+
 /**
  * WeChat Official Account provider.
  * Personal & unverified accounts lost `freepublish` API permission in July 2025,
@@ -18,6 +26,7 @@ import { getConfigString, isSimulatedAccount, type SocialProvider } from "./base
 export class OfficialWeChatMpProvider implements SocialProvider {
   readonly platform = "wechat_mp" as const;
   readonly channel = "official_api" as const;
+  private tokenCache = new Map<string, CachedAccessToken>();
 
   private getCreds(account: SocialAccount): { appId?: string; appSecret?: string; thumbMediaId?: string } {
     return {
@@ -27,15 +36,38 @@ export class OfficialWeChatMpProvider implements SocialProvider {
     };
   }
 
+  private tokenCacheKey(appId: string, appSecret: string): string {
+    return `${appId}:${appSecret}`;
+  }
+
   private async fetchAccessToken(appId: string, appSecret: string): Promise<string> {
+    const cacheKey = this.tokenCacheKey(appId, appSecret);
+    const cached = this.tokenCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt - TOKEN_REFRESH_BUFFER_MS) {
+      return cached.accessToken;
+    }
+
     const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(
       appId
     )}&secret=${encodeURIComponent(appSecret)}`;
     const res = await fetch(url);
-    const data = (await res.json()) as { access_token?: string; errmsg?: string; errcode?: number };
+    const data = (await res.json()) as {
+      access_token?: string;
+      expires_in?: number;
+      errmsg?: string;
+      errcode?: number;
+    };
     if (!data.access_token) {
       throw new Error(`WeChat MP token error (${data.errcode ?? res.status}): ${data.errmsg ?? "unknown"}`);
     }
+    const expiresInSeconds =
+      typeof data.expires_in === "number" && data.expires_in > 0
+        ? data.expires_in
+        : DEFAULT_TOKEN_TTL_SECONDS;
+    this.tokenCache.set(cacheKey, {
+      accessToken: data.access_token,
+      expiresAt: Date.now() + expiresInSeconds * 1000,
+    });
     return data.access_token;
   }
 
@@ -94,6 +126,9 @@ export class OfficialWeChatMpProvider implements SocialProvider {
       );
       const data = (await res.json()) as { media_id?: string; errmsg?: string; errcode?: number };
       if (!data.media_id) {
+        if (data.errcode === 40001 || data.errcode === 42001 || data.errcode === 40014) {
+          this.tokenCache.delete(this.tokenCacheKey(appId, appSecret));
+        }
         return {
           ok: false,
           mode: "draft_pushed",

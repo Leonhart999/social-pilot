@@ -35,7 +35,11 @@ export class SocialPilotStore {
     this.inboxComments=new Repository<InboxComment>(db,"inboxComments");
     this.approvalQueue=new Repository<ApprovalItem>(db,"approvalQueue");
     this.auditLogs=new Repository<AuditLogEntry>(db,"auditLogs");
-    this.rateLimits={incrementAndCheckDailyQuota:this.incrementAndCheckDailyQuota.bind(this)};
+    this.rateLimits = {
+      incrementAndCheckDailyQuota: this.incrementAndCheckDailyQuota.bind(this),
+      getDailyUsage: this.getDailyUsage.bind(this),
+      decrementDailyQuota: this.decrementDailyQuota.bind(this),
+    };
   }
   incrementAndCheckDailyQuota(accountId:string,action:ApprovalActionType,limit:number,now=new Date()):boolean {
     if (!Number.isSafeInteger(limit)||limit<0) throw new RangeError("Invalid daily quota");
@@ -43,5 +47,12 @@ export class SocialPilotStore {
     const day=now.toISOString().slice(0,10);
     return Boolean(this.db.prepare(`INSERT INTO rateLimits(accountId,action,day,used) VALUES(?,?,?,1)
       ON CONFLICT(accountId,action,day) DO UPDATE SET used=used+1 WHERE used<?`).run(accountId,action,day,limit).changes);
+  }
+  getDailyUsage(accountId:string,action:ApprovalActionType,day=new Date().toISOString().slice(0,10)):number {
+    const row = this.db.prepare("SELECT used FROM rateLimits WHERE accountId=? AND action=? AND day=?").get(accountId,action,day);
+    return row ? Number(row.used) : 0;
+  }
+  decrementDailyQuota(accountId:string,action:ApprovalActionType,day=new Date().toISOString().slice(0,10)):void {
+    this.db.prepare("UPDATE rateLimits SET used=MAX(0,used-1) WHERE accountId=? AND action=? AND day=?").run(accountId,action,day);
   }
 }

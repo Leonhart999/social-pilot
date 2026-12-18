@@ -66,10 +66,20 @@ export async function startControlPlaneServer(
   const close = async () => {
     if (closed) return;
     closed = true;
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-    });
     await service.close();
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, 3000);
+      timer.unref?.();
+      server.close(done);
+      server.closeAllConnections?.();
+    });
   };
 
   return {

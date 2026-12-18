@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SocialPilot Local Bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "Local browser bridge for SocialPilot supporting Xiaohongshu, Zhihu, and Bilibili draft filling and comment sync.",
   "permissions": [
     "alarms",
     "storage"
@@ -15,10 +16,11 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_title": "SocialPilot Local Bridge"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:4318"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:* http://127.0.0.1:*"
   },
   "content_scripts": [
     {

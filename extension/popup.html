@@ -1,1 +1,369 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>SocialPilot</title><h2>SocialPilot</h2><p id="status" role="status">Checking this tab...</p><button id="toggle" disabled>Enable this tab</button><script src="popup.js"></script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SocialPilot Local Bridge</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #f2f2f5;
+      --border: rgba(0, 0, 0, 0.08);
+      --border-strong: rgba(0, 0, 0, 0.14);
+      --text: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+      --accent-text: #ffffff;
+      --danger: #d93025;
+      --danger-bg: rgba(217, 48, 37, 0.1);
+      --success: #16a34a;
+      --success-bg: rgba(22, 163, 74, 0.12);
+      --offline: #8e8e93;
+      --offline-bg: rgba(142, 142, 147, 0.14);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+      --radius: 10px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e;
+        --surface: #2c2c2e;
+        --surface-subtle: #242426;
+        --border: rgba(255, 255, 255, 0.1);
+        --border-strong: rgba(255, 255, 255, 0.18);
+        --text: #f5f5f7;
+        --text-secondary: #98989d;
+        --accent: #0a84ff;
+        --accent-hover: #3399ff;
+        --accent-text: #ffffff;
+        --danger: #ff453a;
+        --danger-bg: rgba(255, 69, 58, 0.16);
+        --success: #30d158;
+        --success-bg: rgba(48, 209, 88, 0.16);
+        --offline: #8e8e93;
+        --offline-bg: rgba(142, 142, 147, 0.2);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      width: 340px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--offline-bg);
+      color: var(--offline);
+      white-space: nowrap;
+    }
+
+    .pill.connected {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .current-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .tab-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .muted {
+      color: var(--text-secondary);
+      font-size: 12px;
+      margin: 0;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text);
+      padding: 7px 10px;
+      cursor: pointer;
+      transition: background 120ms ease, opacity 120ms ease, border-color 120ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: var(--accent);
+      border-color: transparent;
+      color: var(--accent-text);
+      font-weight: 600;
+      padding: 8px 12px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      filter: none;
+    }
+
+    .btn-danger {
+      width: 100%;
+      background: var(--danger-bg);
+      border-color: transparent;
+      color: var(--danger);
+      font-weight: 600;
+      padding: 8px 12px;
+    }
+
+    .shared-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .shared-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .shared-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .shared-platform {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .shared-title {
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .shared-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .btn-mini {
+      padding: 4px 8px;
+      font-size: 11.5px;
+      border-radius: 6px;
+    }
+
+    .btn-mini-danger {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-color: transparent;
+    }
+
+    .url-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text);
+      outline: none;
+    }
+
+    .url-input:focus {
+      border-color: var(--accent);
+    }
+
+    .feedback {
+      font-size: 11.5px;
+      min-height: 15px;
+      color: var(--text-secondary);
+    }
+
+    .feedback.error {
+      color: var(--danger);
+    }
+
+    .feedback.ok {
+      color: var(--success);
+    }
+
+    .footer-btn {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-weight: 500;
+      padding: 8px 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="brand">
+        <h1 class="brand-title">SocialPilot Bridge</h1>
+        <span class="brand-sub">Local Browser Connector</span>
+      </div>
+      <div id="connection-pill" class="pill" role="status" aria-live="polite">
+        <span class="pill-dot" aria-hidden="true"></span>
+        <span id="connection-text">Checking...</span>
+      </div>
+    </header>
+
+    <section class="card" aria-label="Current Tab">
+      <div class="section-label">Current Tab</div>
+      <div id="current-tab-meta" class="current-meta">
+        <span id="current-platform-badge" class="badge" hidden></span>
+        <span id="current-tab-title" class="tab-title">Inspecting active tab...</span>
+      </div>
+      <button id="toggle-current" class="btn-primary" type="button" disabled>Share this tab</button>
+    </section>
+
+    <section class="card" aria-label="Shared Tabs">
+      <div class="section-label">Shared Tabs (<span id="shared-count">0</span>)</div>
+      <ul id="shared-list" class="shared-list"></ul>
+      <p id="shared-empty" class="muted">No tabs shared yet. Share a Xiaohongshu, Zhihu, or Bilibili tab above.</p>
+    </section>
+
+    <section class="card" aria-label="Server Configuration">
+      <label class="section-label" for="bridge-url">Server WebSocket URL</label>
+      <div class="url-row">
+        <input id="bridge-url" class="url-input" type="text" spellcheck="false" autocomplete="off" placeholder="ws://127.0.0.1:4318/bridge">
+        <button id="save-url" type="button">Save</button>
+      </div>
+      <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <button id="open-console" class="footer-btn" type="button">Open SocialPilot Console</button>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
