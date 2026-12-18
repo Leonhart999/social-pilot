@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "SocialPilot Local Bridge",
+  "version": "0.1.0",
+  "permissions": [
+    "alarms",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.xiaohongshu.com/*",
+    "https://*.zhihu.com/*",
+    "https://*.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:4318"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.xiaohongshu.com/*"
+      ],
+      "js": [
+        "content-common.js",
+        "content-xiaohongshu.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://*.zhihu.com/*"
+      ],
+      "js": [
+        "content-common.js",
+        "content-zhihu.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://*.bilibili.com/*"
+      ],
+      "js": [
+        "content-common.js",
+        "content-bilibili.js"
+      ]
+    }
+  ]
+}

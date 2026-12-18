@@ -1,0 +1,1 @@
+installPlatform({"platform":"zhihu","profile":".AppHeader-profile button.AppHeader-profileEntry,.AppHeader-profile .Avatar","comments":".CommentItem-content,[data-za-detail-view-element_name=\"CommentContent\"]"});
