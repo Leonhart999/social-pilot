@@ -28,7 +28,7 @@ export interface SocialProvider {
 }
 
 export function isSimulatedAccount(account: SocialAccount): boolean {
-  return account.configJson.simulate === true;
+  return account.configJson.simulate === true || account.configJson.demo === true;
 }
 
 export function getConfigString(account: SocialAccount, key: string, envFallback?: string): string | undefined {
