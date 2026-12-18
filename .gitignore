@@ -6,6 +6,7 @@ data/
 .agent-bridge/
 web/node_modules/
 web/dist/
+release/
 *.log
 *.sqlite
 *.sqlite-shm

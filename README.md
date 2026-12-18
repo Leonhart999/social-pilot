@@ -19,6 +19,7 @@ SocialPilot connects your social accounts through a dual-channel adapter layer (
 - **Control Plane Server (`src/server/`)**: Hono HTTP API + WebSocket bridge hub + static hosting for the built React Web Console on `http://127.0.0.1:4318`.
 - **MCP Server (`src/mcp/server.ts`)**: Standard stdio MCP server exposing 8 tools so Claude Code, Codex, or OpenClaw can drive SocialPilot directly.
 - **Web Control Console (`web/`)**: React + Vite dark-mode dashboard with tabs for Overview, Accounts, Work-to-Promo, Approval Queue, Unified Inbox, and Audit Log.
+- **Desktop Shell (`desktop/electron/`)**: Thin Electron 45 wrapper that embeds the Hono + `node:sqlite` control plane in-process, adds a System Tray menu (close-to-tray, Open in Browser, Open Data Folder), and packages into a single portable Windows `.exe`. Core backend (`src/`) and frontend (`web/`) contain zero Electron imports so alternative shells (such as Tauri 2) can be added side by side.
 
 ## Prerequisites
 
@@ -61,6 +62,18 @@ npm start
 | `npm test` | Run Vitest suite (`db`, `providers`, `agent`, `server`) |
 | `npm run mcp` | Run stdio MCP server via `tsx` |
 | `npm run mcp:dist` | Run compiled stdio MCP server from `dist/mcp/server.js` |
+| `npm run desktop:dev` | Build backend + web console and launch the Electron desktop app |
+| `npm run desktop:pack` | Build an unpacked Windows app directory in `release/win-unpacked/` |
+| `npm run desktop:build` | Build portable Windows executable (`release/SocialPilot-<version>-portable.exe`) |
+
+## Building the Windows Desktop App (`.exe`)
+
+```bash
+# 1. Build backend, web console, and portable Windows .exe
+npm run desktop:build
+```
+
+The portable executable is generated at `release/SocialPilot-0.1.0-portable.exe` (with the unpacked directory at `release/win-unpacked/SocialPilot.exe`). When packaged, SQLite data is stored under `%APPDATA%/SocialPilot/data/social-pilot.sqlite` (override with `SOCIAL_PILOT_DB`), and closing the window minimizes SocialPilot to the system tray so the local WebSocket bridge (`ws://127.0.0.1:4318/bridge`) stays online for the browser extension.
 
 ## Loading the Chrome / Edge Extension
 
