@@ -6,6 +6,7 @@ import { Icons, PLATFORM_META, PlatformIcon } from "../platforms";
 export interface QuickGuideDrawerProps {
   open: boolean;
   locale: Locale;
+  uiMode?: "creator" | "pro";
   summary?: DashboardSummary | null;
   accounts: SocialAccount[];
   bridgeStatus?: BridgeStatus | null;
@@ -18,6 +19,7 @@ export interface QuickGuideDrawerProps {
 export function QuickGuideDrawer({
   open,
   locale,
+  uiMode = "creator",
   summary = null,
   accounts,
   bridgeStatus = null,
@@ -26,6 +28,7 @@ export function QuickGuideDrawer({
   onOpenAddAccount,
   onExportWorkspace,
 }: QuickGuideDrawerProps) {
+  const isPro = uiMode === "pro";
   const t = MESSAGES[locale];
   const titleId = useId();
   const [exporting, setExporting] = useState(false);
@@ -60,6 +63,70 @@ export function QuickGuideDrawer({
     const hasBridge = bridgeClientsCount > 0;
     const hasDraft = (summary?.draftsTotal ?? 0) > 0;
     const hasPublished = (summary?.draftsPublished ?? 0) > 0;
+
+    if (!isPro) {
+      if (locale === "zh") {
+        return [
+          {
+            id: "connect",
+            done: hasAccount || hasBridge,
+            title: "1. 连接你的平台",
+            detail:
+              hasAccount || hasBridge
+                ? `已就绪 ${connectedAccountsCount} 个账号，浏览器小助手连通 ${connectedTabs.length} 个网页。`
+                : "装好浏览器小助手（支持 B站、小红书、知乎），或绑定 X / 公众号账号。",
+          },
+          {
+            id: "compose",
+            done: hasDraft,
+            title: "2. 写一次内容，多平台同步改写",
+            detail: hasDraft
+              ? `已生成 ${summary?.draftsTotal ?? 0} 篇平台文案草稿。`
+              : "去「一键发多平台」填一次视频标题和简介，AI 自动帮你改成各平台习惯的风格。",
+          },
+          {
+            id: "review",
+            done: hasPublished,
+            title: "3. 确认后再发送，安全不翻车",
+            detail: hasPublished
+              ? `已安全发出 ${summary?.draftsPublished ?? 0} 条内容。`
+              : (summary?.pendingApprovals ?? 0) > 0
+                ? `当前有 ${summary?.pendingApprovals ?? 0} 条内容在「待确认发布」等你点头。`
+                : "所有文案和粉丝回复都会先放到「待确认发布」，你点头后才会真正发出去。",
+          },
+        ];
+      }
+
+      return [
+        {
+          id: "connect",
+          done: hasAccount || hasBridge,
+          title: "1. Connect your platforms",
+          detail:
+            hasAccount || hasBridge
+              ? `${connectedAccountsCount} account${connectedAccountsCount === 1 ? "" : "s"} ready · ${connectedTabs.length} browser tab${connectedTabs.length === 1 ? "" : "s"} connected.`
+              : "Install the Browser Helper (for Bilibili, Xiaohongshu, Zhihu), or link your X / WeChat account.",
+        },
+        {
+          id: "compose",
+          done: hasDraft,
+          title: "2. Write once, adapt for every platform",
+          detail: hasDraft
+            ? `${summary?.draftsTotal ?? 0} content draft${summary?.draftsTotal === 1 ? "" : "s"} created.`
+            : "Open Create & Publish, enter your video title and summary once, and let AI rewrite it for each platform.",
+        },
+        {
+          id: "review",
+          done: hasPublished,
+          title: "3. Confirm before anything goes live",
+          detail: hasPublished
+            ? `${summary?.draftsPublished ?? 0} post${summary?.draftsPublished === 1 ? "" : "s"} published safely.`
+            : (summary?.pendingApprovals ?? 0) > 0
+              ? `${summary?.pendingApprovals ?? 0} item${summary?.pendingApprovals === 1 ? "" : "s"} waiting in Ready to Post.`
+              : "Every post and fan reply waits in Ready to Post until you give the go-ahead.",
+        },
+      ];
+    }
 
     if (locale === "zh") {
       return [
@@ -136,7 +203,7 @@ export function QuickGuideDrawer({
             : "Every outbound post passes through L0/L1/L2 human-in-the-loop approval",
       },
     ];
-  }, [locale, connectedAccountsCount, bridgeClientsCount, connectedTabs.length, summary]);
+  }, [isPro, locale, connectedAccountsCount, bridgeClientsCount, connectedTabs.length, summary]);
 
   const completedCount = steps.filter((s) => s.done).length;
   const progressPct = Math.round((completedCount / steps.length) * 100);
@@ -146,38 +213,60 @@ export function QuickGuideDrawer({
   const copy =
     locale === "zh"
       ? {
-          title: "快速上手与工作区诊断",
-          subtitle: "实时检查账号、浏览器桥接状态，并执行常用快捷操作。",
-          checklistHeading: "配置进度",
+          title: isPro ? "快速上手与工作区诊断" : "3 分钟上手指南",
+          subtitle: isPro
+            ? "实时检查账号、浏览器桥接状态，并执行常用快捷操作。"
+            : "跟着下面 3 步，轻松把一条视频同步发到多个平台。",
+          checklistHeading: isPro ? "配置进度" : "上手清单",
           completedBadge: `${completedCount} / ${steps.length} 已完成`,
-          bridgeHeading: "Chrome 扩展桥接实时状态",
-          bridgeOnline: (n: number) => `${n} 个客户端在线`,
-          bridgeOffline: "未连接",
-          bridgeNoTabs:
-            "暂未检测到已登录的社交平台标签页。保持小红书、知乎或 B站页面打开，扩展会自动上报。",
+          bridgeHeading: isPro ? "Chrome 扩展桥接实时状态" : "浏览器小助手",
+          bridgeStatusOnline: isPro
+            ? `${bridgeClientsCount} 个客户端在线`
+            : `浏览器小助手：已连通 ${connectedTabs.length} 个网页`,
+          bridgeStatusOffline: isPro ? "未连接" : "还没连上？按下面步骤安装",
+          bridgeNoTabs: isPro
+            ? "暂未检测到已登录的社交平台标签页。保持小红书、知乎或 B站页面打开，扩展会自动上报。"
+            : "小助手已连上！在浏览器里打开并登录 B站、小红书或知乎网页，这里就会自动显示。",
+          installSteps: [
+            "1. 打开 Chrome 或 Edge 浏览器，在地址栏输入 chrome://extensions 并开启右上角「开发者模式」",
+            "2. 点击「加载已解压的扩展程序」，选择本项目里的 extension 文件夹",
+            "3. 登录 B站、小红书或知乎网页，小助手就会自动连通",
+          ],
           quickActionsHeading: "快捷操作",
-          addAccount: "添加社交账号",
-          openSettings: "打开人设与 MCP 设置",
-          exportBackup: "导出工作区备份 (JSON)",
+          addAccount: isPro ? "添加社交账号" : "去绑定账号",
+          openSettings: isPro ? "打开人设与 MCP 设置" : "打开设置",
+          exportBackup: isPro ? "导出工作区备份 (JSON)" : "导出我的数据备份",
           exporting: "正在导出...",
-          tabFallback: "已连接标签页",
+          tabFallback: "已连通网页",
+          tabReadyLabel: "已连通",
         }
       : {
-          title: "Quick Guide & Workspace Health",
-          subtitle: "Live onboarding checklist, browser bridge tabs, and backup actions.",
-          checklistHeading: "Setup Checklist",
+          title: isPro ? "Quick Guide & Workspace Health" : "Quick Start Guide",
+          subtitle: isPro
+            ? "Live onboarding checklist, browser bridge tabs, and backup actions."
+            : "Follow these 3 simple steps to share your content across platforms.",
+          checklistHeading: isPro ? "Setup Checklist" : "Getting Started",
           completedBadge: `${completedCount} / ${steps.length} Complete`,
-          bridgeHeading: "Live Chrome Extension Bridge",
-          bridgeOnline: (n: number) => `${n} client${n === 1 ? "" : "s"} online`,
-          bridgeOffline: "Offline",
-          bridgeNoTabs:
-            "No logged-in social tabs detected yet. Keep Xiaohongshu, Zhihu, or Bilibili open in Chrome/Edge.",
+          bridgeHeading: isPro ? "Live Chrome Extension Bridge" : "Browser Helper",
+          bridgeStatusOnline: isPro
+            ? `${bridgeClientsCount} client${bridgeClientsCount === 1 ? "" : "s"} online`
+            : `Browser Helper: ${connectedTabs.length} tab${connectedTabs.length === 1 ? "" : "s"} connected`,
+          bridgeStatusOffline: isPro ? "Offline" : "Not connected yet? Follow the steps below",
+          bridgeNoTabs: isPro
+            ? "No logged-in social tabs detected yet. Keep Xiaohongshu, Zhihu, or Bilibili open in Chrome/Edge."
+            : "Browser Helper is connected! Open and sign in to Bilibili, Xiaohongshu, or Zhihu in your browser to see them here.",
+          installSteps: [
+            "1. Open chrome://extensions in Chrome or Edge and turn on Developer Mode",
+            "2. Click 'Load unpacked' and choose this project's extension folder",
+            "3. Sign in to Bilibili, Xiaohongshu, or Zhihu — it connects automatically",
+          ],
           quickActionsHeading: "Quick Actions",
-          addAccount: "Add Social Account",
-          openSettings: "Open Persona & MCP Settings",
-          exportBackup: "Export Workspace Backup (JSON)",
+          addAccount: isPro ? "Add Social Account" : "Connect Account",
+          openSettings: isPro ? "Open Persona & MCP Settings" : "Open Settings",
+          exportBackup: isPro ? "Export Workspace Backup (JSON)" : "Export My Data Backup",
           exporting: "Exporting...",
           tabFallback: "Connected tab",
+          tabReadyLabel: "Connected",
         };
 
   const handleExport = async () => {
@@ -278,7 +367,7 @@ export function QuickGuideDrawer({
             gap: 18,
           }}
         >
-          {/* 4-step Checklist + Progress Bar */}
+          {/* Checklist + Progress Bar */}
           <section className="mac-stack-sm">
             <div className="mac-between">
               <span style={{ fontSize: 13, fontWeight: 700 }}>{copy.checklistHeading}</span>
@@ -352,7 +441,14 @@ export function QuickGuideDrawer({
                     >
                       {step.title}
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "var(--text-muted)",
+                        marginTop: 2,
+                        lineHeight: 1.5,
+                      }}
+                    >
                       {step.detail}
                     </div>
                   </div>
@@ -361,7 +457,7 @@ export function QuickGuideDrawer({
             </div>
           </section>
 
-          {/* Live Chrome Extension Bridge Tabs */}
+          {/* Live Browser Helper Status Card */}
           <section
             style={{
               padding: "13px 14px",
@@ -373,7 +469,7 @@ export function QuickGuideDrawer({
               gap: 10,
             }}
           >
-            <div className="mac-between">
+            <div className="mac-between" style={{ flexWrap: "wrap", gap: 6 }}>
               <div className="mac-row" style={{ gap: 7 }}>
                 <Icons.Plug size={15} />
                 <span style={{ fontSize: 13, fontWeight: 700 }}>{copy.bridgeHeading}</span>
@@ -383,8 +479,8 @@ export function QuickGuideDrawer({
                   className={`status-dot ${bridgeClientsCount > 0 ? "ok" : "warn"}`}
                 />
                 {bridgeClientsCount > 0
-                  ? copy.bridgeOnline(bridgeClientsCount)
-                  : copy.bridgeOffline}
+                  ? copy.bridgeStatusOnline
+                  : copy.bridgeStatusOffline}
               </span>
             </div>
 
@@ -445,12 +541,32 @@ export function QuickGuideDrawer({
                           }}
                           title={tab.url}
                         >
-                          {t.platforms[tab.platform].shortName} · #{tab.tabId} · {tab.url}
+                          {isPro
+                            ? `${t.platforms[tab.platform].shortName} · #${tab.tabId} · ${tab.url}`
+                            : `${t.platforms[tab.platform].shortName} · ${copy.tabReadyLabel}`}
                         </div>
                       </div>
                     </div>
                   );
                 })}
+              </div>
+            ) : bridgeClientsCount === 0 && !isPro ? (
+              <div
+                className="mac-stack-sm"
+                style={{
+                  gap: 6,
+                  fontSize: 12,
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.55,
+                  padding: "8px 10px",
+                  borderRadius: "var(--radius-sm)",
+                  background: "var(--bg-surface)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                {copy.installSteps.map((stepText, idx) => (
+                  <div key={idx}>{stepText}</div>
+                ))}
               </div>
             ) : (
               <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.5 }}>

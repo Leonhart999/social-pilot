@@ -48,8 +48,26 @@ const PLATFORM_LIMITS: Record<PlatformId, PlatformComplianceSpec> = {
 };
 
 const PRESET_TOPIC_CHIPS: Record<Locale, string[]> = {
-  zh: ["#AI", "#开源", "#效率工具", "#独立开发", "#教程", "#自动化"],
-  en: ["#AI", "#开源", "#效率工具", "#独立开发", "#教程", "#OpenSource", "#DevTools"],
+  zh: [
+    "#日常Vlog",
+    "#干货教程",
+    "#数码测评",
+    "#好物分享",
+    "#开箱",
+    "#生活记录",
+    "#效率工具",
+    "#创作日常",
+  ],
+  en: [
+    "#DailyVlog",
+    "#Tutorial",
+    "#TechReview",
+    "#Favorites",
+    "#Unboxing",
+    "#Lifestyle",
+    "#Productivity",
+    "#CreatorLife",
+  ],
 };
 
 function normalizeTag(raw: string): string {
@@ -170,41 +188,41 @@ export function DraftEditorModal({
         if (titleExceeded) {
           pills.push({
             tone: "danger",
-            text: `标题超出上限 (${titleLen}/${limits.titleMax})`,
+            text: `标题超出上限（已写 ${titleLen} / ${limits.titleMax} 字）`,
           });
         } else if (titleNearLimit) {
           pills.push({
             tone: "warn",
-            text: `标题接近上限 (${titleLen}/${limits.titleMax})`,
+            text: `标题快到上限了（已写 ${titleLen} / ${limits.titleMax} 字）`,
           });
         }
       }
       if (bodyExceeded) {
         pills.push({
           tone: "danger",
-          text: `正文超出平台限制 (${bodyLen}/${limits.bodyMax})`,
+          text: `正文超出字数限制（已写 ${bodyLen} / ${limits.bodyMax} 字）`,
         });
       } else if (bodyNearLimit) {
         pills.push({
           tone: "warn",
-          text: `正文接近上限 (${bodyLen}/${limits.bodyMax})`,
+          text: `正文快到字数上限了（已写 ${bodyLen} / ${limits.bodyMax} 字）`,
         });
       } else {
         pills.push({
           tone: "ok",
-          text: `字数合规 (${bodyLen}/${limits.bodyMax})`,
+          text: `字数合适（已写 ${bodyLen} / ${limits.bodyMax} 字）`,
         });
       }
       if (limits.warnUrlInBody && hasUrlInBody) {
         pills.push({
           tone: "warn",
-          text: "X 主帖含外链可能降权，建议移至首评补充",
+          text: "X 正文放链接容易限流，建议移到首评里",
         });
       }
       if (limits.draftBoxOnly) {
         pills.push({
           tone: "neutral",
-          text: "公众号仅推送至草稿箱，需手动群发",
+          text: "公众号仅推送到草稿箱，由你手动群发",
         });
       }
     } else {
@@ -212,41 +230,41 @@ export function DraftEditorModal({
         if (titleExceeded) {
           pills.push({
             tone: "danger",
-            text: `Title exceeds limit (${titleLen}/${limits.titleMax})`,
+            text: `Title over limit (${titleLen} / ${limits.titleMax} chars)`,
           });
         } else if (titleNearLimit) {
           pills.push({
             tone: "warn",
-            text: `Title near limit (${titleLen}/${limits.titleMax})`,
+            text: `Title almost at limit (${titleLen} / ${limits.titleMax} chars)`,
           });
         }
       }
       if (bodyExceeded) {
         pills.push({
           tone: "danger",
-          text: `Body exceeds limit (${bodyLen}/${limits.bodyMax})`,
+          text: `Post over limit (${bodyLen} / ${limits.bodyMax} chars)`,
         });
       } else if (bodyNearLimit) {
         pills.push({
           tone: "warn",
-          text: `Body near limit (${bodyLen}/${limits.bodyMax})`,
+          text: `Post almost at limit (${bodyLen} / ${limits.bodyMax} chars)`,
         });
       } else {
         pills.push({
           tone: "ok",
-          text: `Length OK (${bodyLen}/${limits.bodyMax})`,
+          text: `Good length (${bodyLen} / ${limits.bodyMax} chars)`,
         });
       }
       if (limits.warnUrlInBody && hasUrlInBody) {
         pills.push({
           tone: "warn",
-          text: "URL in X body may reduce reach; move to follow-up reply",
+          text: "Links in X posts may reduce reach — try moving them to the first comment",
         });
       }
       if (limits.draftBoxOnly) {
         pills.push({
           tone: "neutral",
-          text: "WeChat MP pushes to Draft Box only",
+          text: "WeChat sends to Draft Box only for manual publishing",
         });
       }
     }
@@ -268,59 +286,61 @@ export function DraftEditorModal({
   const copy =
     locale === "zh"
       ? {
-          titleEdit: "编辑内容草稿",
-          titleCreate: "新建平台草稿",
-          platformLabel: "目标平台",
-          accountLabel: "发布账号",
-          noAccountOption: "未绑定该平台账号（稍后指定）",
+          titleEdit: "编辑发布内容",
+          titleCreate: "新建内容草稿",
+          platformLabel: "发布平台",
+          accountLabel: "使用账号",
+          noAccountOption: "暂未绑定该平台账号（稍后再选）",
           titleLabel: "标题",
           titleOptional: "可选",
-          titlePlaceholder: "输入吸引点击的原生标题...",
-          bodyLabel: "正文内容",
-          bodyPlaceholder: "输入该平台的原生文案...",
-          tagsLabel: "话题标签（空格或逗号分隔）",
-          tagsPlaceholder: "#AI #开源 #独立开发",
-          presetTopics: "快捷话题：",
-          followUpLabel: "首评补充 / 链接评论（可选）",
-          followUpPlaceholder: "例如：项目源码与文档链接 https://...",
-          mediaLabel: "本地媒体文件路径（每行一个，可选）",
-          mediaPlaceholder: "D:\\assets\\cover.png\nD:\\assets\\demo.mp4",
-          mediaCount: (n: number) => `${n} 个文件`,
+          titlePlaceholder: "写一个吸引观众点击的标题...",
+          bodyLabel: "正文文案",
+          bodyPlaceholder: "写下你想分享的视频简介、图文内容或动态文案...",
+          tagsLabel: "话题标签（空格或逗号隔开）",
+          tagsPlaceholder: "#日常Vlog #干货教程 #好物分享",
+          presetTopics: "常用标签：",
+          followUpLabel: "首评补充 / 置顶评论（可选）",
+          followUpPlaceholder: "例如：视频里提到的同款链接或补充说明...",
+          mediaLabel: "封面图或视频文件路径（每行一个，可选）",
+          mediaPlaceholder: "D:\\videos\\cover.png\nD:\\videos\\episode01.mp4",
+          mediaCount: (n: number) => `已添加 ${n} 个文件`,
+          charCount: (cur: number, max: number) => `已写 ${cur} / ${max} 字`,
           bodyRequired: "正文内容不能为空。",
           cancel: "取消",
           save: "保存修改",
           create: "创建草稿",
-          saving: "处理中...",
-          resubmit: "重新提交审批",
+          saving: "保存中...",
+          resubmit: "保存并提交确认",
           deleteDraft: "删除草稿",
           confirmDelete: "再次点击确认删除",
           cancelDelete: "取消",
         }
       : {
-          titleEdit: "Edit Post Draft",
-          titleCreate: "Create New Draft",
-          platformLabel: "Target Platform",
+          titleEdit: "Edit Post Content",
+          titleCreate: "New Content Draft",
+          platformLabel: "Platform",
           accountLabel: "Account",
-          noAccountOption: "No account linked for this platform",
+          noAccountOption: "No account linked yet (choose later)",
           titleLabel: "Title",
           titleOptional: "optional",
-          titlePlaceholder: "Enter a platform-native title...",
-          bodyLabel: "Post Body",
-          bodyPlaceholder: "Write platform-native copy...",
-          tagsLabel: "Topic Tags (space or comma separated)",
-          tagsPlaceholder: "#AI #OpenSource #DevTools",
-          presetTopics: "Quick topics:",
-          followUpLabel: "Follow-up Comment / Link Reply (optional)",
-          followUpPlaceholder: "e.g. Repo and docs: https://...",
-          mediaLabel: "Media File Paths (one per line, optional)",
-          mediaPlaceholder: "D:\\assets\\cover.png\nD:\\assets\\demo.mp4",
+          titlePlaceholder: "Write a catchy title for your viewers...",
+          bodyLabel: "Post Content",
+          bodyPlaceholder: "Write your video description, caption, or post copy...",
+          tagsLabel: "Hashtags (space or comma separated)",
+          tagsPlaceholder: "#DailyVlog #Tutorial #Favorites",
+          presetTopics: "Popular tags:",
+          followUpLabel: "First Comment / Pinned Reply (optional)",
+          followUpPlaceholder: "e.g. Links or extra notes mentioned in your video...",
+          mediaLabel: "Cover Image or Video Paths (one per line, optional)",
+          mediaPlaceholder: "D:\\videos\\cover.png\nD:\\videos\\episode01.mp4",
           mediaCount: (n: number) => `${n} file${n === 1 ? "" : "s"}`,
-          bodyRequired: "Post body cannot be empty.",
+          charCount: (cur: number, max: number) => `${cur} / ${max} chars`,
+          bodyRequired: "Post content cannot be empty.",
           cancel: "Cancel",
-          save: "Save Draft",
+          save: "Save Changes",
           create: "Create Draft",
-          saving: "Working...",
-          resubmit: "Resubmit for Approval",
+          saving: "Saving...",
+          resubmit: "Save & Submit for Review",
           deleteDraft: "Delete Draft",
           confirmDelete: "Click again to confirm",
           cancelDelete: "Cancel",
@@ -335,6 +355,14 @@ export function DraftEditorModal({
     setTagsInput(formatTagsInput(nextTags));
   };
 
+  const buildPatch = (): DraftSavePatch => ({
+    title: title.trim() ? title.trim() : null,
+    body,
+    tags: parsedTags,
+    mediaPaths: parsedMediaPaths,
+    followUpComment: followUpComment.trim() ? followUpComment.trim() : null,
+  });
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!body.trim()) {
@@ -343,13 +371,7 @@ export function DraftEditorModal({
     }
     setValidationError(null);
 
-    const commonPatch: DraftSavePatch = {
-      title: title.trim() ? title.trim() : null,
-      body,
-      tags: parsedTags,
-      mediaPaths: parsedMediaPaths,
-      followUpComment: followUpComment.trim() ? followUpComment.trim() : null,
-    };
+    const commonPatch = buildPatch();
 
     try {
       if (isEditing && draft && onSave) {
@@ -363,6 +385,23 @@ export function DraftEditorModal({
       }
     } catch {
       // Error notice is displayed by App; keep modal open with user input intact.
+    }
+  };
+
+  const handleSaveAndResubmit = async () => {
+    if (!draft || !onResubmit) return;
+    if (!body.trim()) {
+      setValidationError(copy.bodyRequired);
+      return;
+    }
+    setValidationError(null);
+    try {
+      if (onSave) {
+        await onSave(draft.id, buildPatch());
+      }
+      await onResubmit(draft.id);
+    } catch {
+      // Error notice is displayed by App.
     }
   };
 
@@ -533,7 +572,7 @@ export function DraftEditorModal({
               </div>
             )}
 
-            <div className="mac-row" style={{ gap: 6 }}>
+            <div className="mac-row" style={{ gap: 6, flexWrap: "wrap" }}>
               {compliancePills.map((pill, idx) => (
                 <span key={idx} className={`mac-pill ${pill.tone}`}>
                   {pill.text}
@@ -569,7 +608,7 @@ export function DraftEditorModal({
                           : "var(--text-muted)",
                     }}
                   >
-                    {titleLen} / {limits.titleMax}
+                    {copy.charCount(titleLen, limits.titleMax)}
                   </span>
                 )}
               </div>
@@ -601,7 +640,7 @@ export function DraftEditorModal({
                         : "var(--text-muted)",
                   }}
                 >
-                  {bodyLen} / {limits.bodyMax}
+                  {copy.charCount(bodyLen, limits.bodyMax)}
                 </span>
               </div>
               <textarea
@@ -629,7 +668,7 @@ export function DraftEditorModal({
                 placeholder={copy.tagsPlaceholder}
                 onChange={(e) => setTagsInput(e.target.value)}
               />
-              <div className="mac-row" style={{ marginTop: 7, gap: 6 }}>
+              <div className="mac-row" style={{ marginTop: 7, gap: 6, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
                   {copy.presetTopics}
                 </span>
@@ -746,8 +785,8 @@ export function DraftEditorModal({
                   <button
                     type="button"
                     className="mac-btn ok"
-                    disabled={busy}
-                    onClick={() => void Promise.resolve(onResubmit(draft.id)).catch(() => {})}
+                    disabled={busy || !body.trim()}
+                    onClick={() => void handleSaveAndResubmit()}
                   >
                     {copy.resubmit}
                   </button>

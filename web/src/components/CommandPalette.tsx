@@ -19,7 +19,7 @@ export interface CommandPaletteProps {
   onClose: () => void;
 }
 
-const GROUP_ORDER: Array<CommandItem["group"]> = ["platforms", "workspace", "actions"];
+const GROUP_ORDER: Array<CommandItem["group"]> = ["workspace", "platforms", "actions"];
 
 function fuzzyScore(query: string, candidate: string): number {
   const q = query.trim().toLowerCase();
@@ -142,29 +142,29 @@ export function CommandPalette({ open, locale, items, onClose }: CommandPaletteP
   const copy =
     locale === "zh"
       ? {
-          ariaLabel: "快捷命令面板",
-          placeholder: "搜索平台、页面或快捷操作...",
-          empty: "没有匹配的命令，换个关键词试试。",
+          ariaLabel: "快捷搜索",
+          placeholder: "搜索页面、平台或快捷操作...",
+          empty: "没有找到匹配的内容，换个词试试。",
           groups: {
-            platforms: "社交平台模块",
-            workspace: "工作区视图",
+            platforms: "我的平台",
+            workspace: "创作中心",
             actions: "快捷操作",
           },
           hintNavigate: "选择",
-          hintSelect: "执行",
+          hintSelect: "打开",
           hintClose: "关闭",
         }
       : {
-          ariaLabel: "Command Palette",
-          placeholder: "Search platforms, views, or quick actions...",
-          empty: "No matching commands found.",
+          ariaLabel: "Quick Search",
+          placeholder: "Search pages, platforms, or quick actions...",
+          empty: "No matching items found.",
           groups: {
-            platforms: "Platform Modules",
-            workspace: "Workspace",
+            platforms: "My Platforms",
+            workspace: "Creator Hub",
             actions: "Quick Actions",
           },
           hintNavigate: "Navigate",
-          hintSelect: "Select",
+          hintSelect: "Open",
           hintClose: "Close",
         };
 

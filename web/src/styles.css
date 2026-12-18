@@ -2111,6 +2111,23 @@ select:focus-visible,
   font-size: var(--fs-body);
 }
 
+.settings-layout-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 224px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.platform-squircle-x {
+  background: rgba(17, 24, 39, 0.08);
+  color: var(--platform-x-fg, #111827);
+}
+
+[data-theme="dark"] .platform-squircle-x {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+}
+
 /* --------------------------------------------------------------------------
    18. Responsive Mobile Navigation Drawer (<= 900px) & Reduced Motion
    -------------------------------------------------------------------------- */
@@ -2198,13 +2215,287 @@ select:focus-visible,
     padding: 16px;
   }
 
-  .toolbar-brand .app-version {
+  .toolbar-brand .app-version,
+  .toolbar-brand .toolbar-subtitle-badge,
+  .toolbar-page-title,
+  .cc-switcher {
     display: none;
+  }
+
+  .mac-toolbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .toolbar-actions {
+    gap: 4px;
+    min-width: 0;
   }
 
   .settings-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .settings-layout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 660px) {
+  .toolbar-guide-btn,
+  .toolbar-bridge-btn .toolbar-btn-label {
+    display: none;
+  }
+
+  .toolbar-bridge-btn {
+    padding: 0 8px !important;
+  }
+
+  .toolbar-new-post-btn {
+    padding: 0 9px !important;
+  }
+
+  .toolbar-lang-btn {
+    padding: 0 7px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar-brand .app-title {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   19. Creator Mode Friendly Surface & Component Styles
+   -------------------------------------------------------------------------- */
+
+.toolbar-subtitle-badge {
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.toolbar-page-title {
+  flex: 1;
+  text-align: center;
+  font-size: var(--fs-strong);
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 12px;
+}
+
+/* Sidebar Simple / Pro Segmented Mode Toggle */
+.creator-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.creator-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.creator-mode-btn:hover {
+  color: var(--text-1);
+}
+
+.creator-mode-btn.active {
+  background: var(--bg-active-pill);
+  color: var(--text-1);
+  font-weight: 600;
+  box-shadow: var(--shadow-pill);
+}
+
+/* Creator Hero Banner */
+.creator-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px 28px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 8%, var(--bg-card)) 0%,
+    color-mix(in srgb, #6366f1 6%, var(--bg-card)) 52%,
+    var(--bg-card) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+[data-theme="dark"] .creator-hero {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 16%, var(--bg-card)) 0%,
+    color-mix(in srgb, #6366f1 12%, var(--bg-card)) 52%,
+    var(--bg-card) 100%
+  );
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+/* Creator Step-by-Step Guide Cards */
+.creator-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.creator-step-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.creator-step-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+/* Creator To-Do Action Grid */
+.creator-todo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.creator-todo-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.creator-todo-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+/* Creator Platform Card */
+.creator-platform-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.creator-platform-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.creator-platform-card.connected {
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--border));
+}
+
+/* Soft Rounded Creator Badge */
+.creator-badge-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.creator-badge-soft.ok {
+  background: var(--ok-soft);
+  color: var(--ok-text);
+}
+
+.creator-badge-soft.warn {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.creator-badge-soft.neutral {
+  background: var(--bg-subtle);
+  color: var(--text-2);
+}
+
+/* Friendly Empty State */
+.creator-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 40px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-2);
+}
+
+.creator-empty-state h3 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 650;
+  color: var(--text-1);
+}
+
+.creator-empty-state p {
+  margin: 0;
+  max-width: 440px;
+  font-size: var(--fs-body);
+  color: var(--text-3);
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .creator-hero {
+    padding: 20px;
   }
 }
 

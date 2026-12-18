@@ -13,6 +13,7 @@ export interface SettingsViewProps {
   lang: "zh" | "en";
   theme: "light" | "dark" | "system";
   density: "comfortable" | "compact";
+  uiMode?: "creator" | "pro";
   accounts: SocialAccount[];
   personas: PersonaProfile[];
   bridgeStatus: BridgeStatus | null;
@@ -22,6 +23,7 @@ export interface SettingsViewProps {
   onChangeLang: (lang: "zh" | "en") => void;
   onChangeTheme: (theme: "light" | "dark" | "system") => void;
   onChangeDensity: (density: "comfortable" | "compact") => void;
+  onChangeUiMode?: (mode: "creator" | "pro") => void;
   onAddAccount: () => void;
   onEditAccount: (account: SocialAccount) => void;
   onDeleteAccount: (id: string) => Promise<void>;
@@ -42,7 +44,7 @@ const PLATFORM_LABELS: Record<"zh" | "en", Record<PlatformId, string>> = {
     bluesky: "Bluesky",
     xiaohongshu: "小红书",
     zhihu: "知乎",
-    bilibili: "Bilibili",
+    bilibili: "B站",
     wechat_mp: "微信公众号",
   },
   en: {
@@ -55,154 +57,255 @@ const PLATFORM_LABELS: Record<"zh" | "en", Record<PlatformId, string>> = {
   },
 };
 
-const AUTO_REPLY_PRESETS = ["praise", "question", "bug_report", "feature_request", "general"];
+const AUTO_REPLY_PRESETS = ["praise", "question", "bug_report", "feature_request", "general"] as const;
 
-const COPY = {
+const AUTO_REPLY_LABELS: Record<"zh" | "en", Record<string, string>> = {
   zh: {
-    title: "设置",
-    subtitle: "管理多平台账号、人设配置、浏览器桥接状态、外观偏好与审计日志。",
-    nav: {
-      accounts: "平台账号",
-      personas: "人设与护栏",
-      bridge: "浏览器桥接",
-      appearance: "外观与运行环境",
-      audit: "审计日志",
-    } as Record<SettingsSection, string>,
-    // Accounts
-    accountsTitle: "已配置账号",
-    addAccount: "添加账号",
-    verifyAll: "全部校验",
-    emptyAccounts: "尚未配置任何平台账号，点击右上角添加。",
-    channelOfficial: "官方 API",
-    channelBridge: "浏览器桥接",
-    lastVerified: "上次校验：",
-    neverVerified: "从未校验",
-    btnVerify: "校验",
-    btnEdit: "编辑",
-    btnDelete: "删除",
-    confirmDelete: "确认删除",
-    cancel: "取消",
-    accountStatus: {
-      connected: "已连接",
-      disconnected: "未连接",
-      expired: "已过期",
-      error: "异常",
-    } as Record<SocialAccount["status"], string>,
-    // Personas
-    personasTitle: "人设列表",
-    newPersona: "新建人设",
-    defaultBadge: "默认",
-    personaEditorTitle: "人设编辑器",
-    creatingPersona: "新建人设配置",
-    labelName: "人设名称",
-    labelBio: "简介 / 身份定位",
-    labelTone: "语气与写作规范",
-    labelFaq: "项目常见问答 (FAQ)",
-    labelStyleExamples: "风格示例（每行一条）",
-    labelBannedWords: "禁用词（逗号分隔）",
-    labelAutoReplyCats: "自动回复分类（逗号分隔）",
-    labelIsDefault: "设为默认人设",
-    savePersona: "保存人设",
-    createPersona: "创建人设",
-    deletePersona: "删除人设",
-    // Bridge
-    bridgeTitle: "实时浏览器桥接状态",
-    openGuide: "打开配置指南",
-    connectedClients: "已连接客户端",
-    activePlatforms: "活跃平台",
-    noBridgeClients: "当前没有已连接的浏览器扩展客户端。请打开配置指南安装并加载本地扩展。",
-    clientConnectedAt: "连接时间：",
-    clientLastPing: "最近心跳：",
-    activeTabs: "已识别标签页",
-    noTabs: "暂无已识别的平台标签页",
-    // Appearance & Runtime
-    appearanceTitle: "界面外观与语言",
-    labelTheme: "主题模式",
-    themeLight: "浅色",
-    themeDark: "深色",
-    themeSystem: "跟随系统",
-    labelDensity: "界面密度",
-    densityComfortable: "舒适",
-    densityCompact: "紧凑",
-    labelLanguage: "界面语言",
-    runtimeTitle: "LLM 运行时信息",
-    runtimeMode: "运行模式",
-    runtimePrimary: "主生成模型",
-    runtimeTriage: "分诊审核模型",
-    exportTitle: "工作区数据导出",
-    exportDesc: "导出当前所有账号配置（不含敏感密钥）、人设、草稿与统计摘要为 JSON 文件。",
-    exportBtn: "导出工作区 JSON",
-    // Audit
-    auditTitle: "审计日志",
-    auditSearch: "搜索操作、执行者、目标或详情...",
-    allPlatforms: "全部平台",
-    allStatuses: "全部状态",
-    emptyAudit: "暂无匹配的审计记录。",
-    colTime: "时间",
-    colStatus: "状态",
-    colAction: "操作",
-    colPlatform: "平台",
-    colActor: "执行者",
-    colDetail: "详情",
+    praise: "夸赞鼓励",
+    question: "提问咨询",
+    bug_report: "问题反馈",
+    feature_request: "建议点子",
+    general: "日常闲聊",
   },
   en: {
+    praise: "Compliments",
+    question: "Questions",
+    bug_report: "Issue Reports",
+    feature_request: "Suggestions",
+    general: "Casual Chat",
+  },
+};
+
+function buildCopy(lang: "zh" | "en", isPro: boolean) {
+  if (lang === "zh") {
+    return {
+      title: "账号与设置",
+      subtitle: isPro
+        ? "管理多平台账号、说话风格、浏览器小助手、界面偏好与开发者日志。"
+        : "管理你的平台账号、说话风格、浏览器小助手和界面偏好。",
+      nav: {
+        accounts: "我的平台账号",
+        personas: "我的说话风格",
+        bridge: "浏览器小助手",
+        appearance: "界面与备份",
+        audit: "操作记录 & 开发者",
+      } as Record<SettingsSection, string>,
+      // Accounts
+      accountsTitle: "我的平台账号",
+      addAccount: "绑定新账号",
+      verifyAll: isPro ? "全部校验" : "全部检查",
+      emptyAccounts: "还没有绑定任何平台账号，点击右上角「绑定新账号」开始吧。",
+      channelOfficial: isPro ? "官方 API" : "账号直连",
+      channelBridge: isPro ? "浏览器桥接" : "浏览器小助手",
+      lastVerified: isPro ? "上次校验：" : "上次检查：",
+      neverVerified: isPro ? "从未校验" : "还未检查",
+      btnVerify: isPro ? "校验" : "检查连接",
+      btnEdit: "编辑",
+      btnDelete: "删除",
+      confirmDelete: "确认删除",
+      cancel: "取消",
+      accountStatus: {
+        connected: isPro ? "已连接" : "已就绪",
+        disconnected: "未连接",
+        expired: isPro ? "已过期" : "登录已过期",
+        error: isPro ? "异常" : "连接异常",
+      } as Record<SocialAccount["status"], string>,
+      // Personas
+      personasTitle: "我的说话风格",
+      newPersona: "新建风格",
+      defaultBadge: "默认",
+      personaEditorTitle: "编辑说话风格",
+      creatingPersona: "新建说话风格",
+      labelName: "风格名称",
+      placeholderName: "例如：日常科普博主",
+      labelBio: "你的自我介绍",
+      placeholderBio: "例如：爱分享数码好物和效率工具的 B站 UP主",
+      labelTone: "平时怎么跟粉丝说话",
+      placeholderTone: "例如：轻松自然像朋友聊天，少说官话，多用生活里的例子",
+      labelFaq: "粉丝常问的问题和标准回答",
+      placeholderFaq: "例如：问：剪辑软件用的什么？答：平时主要用剪映和达芬奇。",
+      labelStyleExamples: "平时常说的口头禅或例句（每行一条）",
+      placeholderStyleExamples: "例如：这期视频干货满满，建议先收藏再看！",
+      labelBannedWords: "不希望 AI 说出口的词",
+      placeholderBannedWords: "用逗号隔开，例如：家人们, 绝绝子, 闭眼入",
+      labelAutoReplyCats: isPro
+        ? "自动回复分类（逗号分隔）"
+        : "哪些评论可以让 AI 先草拟回复",
+      labelIsDefault: "设为默认说话风格",
+      savePersona: "保存风格",
+      createPersona: "创建风格",
+      deletePersona: "删除风格",
+      // Bridge
+      bridgeTitle: "浏览器小助手",
+      openGuide: "查看上手指南",
+      bridgeReadyText: (clients: number, tabs: number) =>
+        `已连通 ${clients} 个浏览器窗口 · ${tabs} 个平台网页`,
+      bridgeOfflineText: "未连接",
+      connectedClients: isPro ? "已连接客户端" : "已连接浏览器",
+      activePlatforms: "已连通平台",
+      bridgeStepsTitle: "3 步连通 B站 / 小红书 / 知乎",
+      bridgeSteps: [
+        {
+          num: "1",
+          title: "打开 Chrome / Edge 扩展管理",
+          desc: "在浏览器地址栏输入 chrome://extensions，打开右上角「开发者模式」。",
+        },
+        {
+          num: "2",
+          title: "加载插件文件夹",
+          desc: "点击「加载已解压的扩展程序」，选择本项目目录下的 extension 文件夹。",
+        },
+        {
+          num: "3",
+          title: "登录平台网页即可自动连通",
+          desc: "正常打开并登录 B站、小红书或知乎网页，小助手会自动识别并连通。",
+        },
+      ],
+      noBridgeClients: "还没有检测到浏览器小助手连接。按上面的 3 个步骤安装后，这里会自动亮起。",
+      clientConnectedAt: "连接时间：",
+      clientLastPing: "最近心跳：",
+      activeTabs: "已连通的平台网页",
+      noTabs: "暂未打开已登录的平台网页，去浏览器打开 B站 / 小红书 / 知乎即可识别。",
+      tabConnectedBadge: "已连通",
+      // Appearance & Backup
+      modeCardTitle: "界面模式",
+      modeCardDesc: "按你的使用习惯选择界面复杂度，随时可以切换。",
+      modeCreatorTitle: "简洁创作者模式（推荐）",
+      modeCreatorDesc: "隐藏技术术语和开发调试项，专注发内容、改文案和回粉丝评论。",
+      modeProTitle: "专业 / 开发者模式",
+      modeProDesc: "显示更多技术参数、模型运行状态、模拟测试工具和完整操作记录。",
+      modeActiveBadge: "当前使用",
+      appearanceTitle: "外观与语言",
+      labelTheme: "主题颜色",
+      themeLight: "浅色",
+      themeDark: "深色",
+      themeSystem: "跟随系统",
+      labelDensity: "界面密度",
+      densityComfortable: "舒适",
+      densityCompact: "紧凑",
+      labelLanguage: "界面语言",
+      runtimeTitle: "模型运行信息（开发者）",
+      runtimeMode: "运行模式",
+      runtimePrimary: "主生成模型",
+      runtimeTriage: "审核模型",
+      exportTitle: "数据备份",
+      exportDesc: isPro
+        ? "导出当前所有账号配置（不含敏感密钥）、说话风格、草稿与统计摘要为 JSON 文件。"
+        : "把你的账号列表、说话风格和所有草稿保存成一份本地备份文件，方便留底或迁移。",
+      exportBtn: "导出我的数据备份",
+      // Audit (Pro only)
+      auditTitle: "操作记录 & 开发者日志",
+      auditSearch: "搜索操作、执行者、目标或详情...",
+      allPlatforms: "全部平台",
+      allStatuses: "全部状态",
+      emptyAudit: "暂无匹配的操作记录。",
+      colTime: "时间",
+      colStatus: "状态",
+      colAction: "操作",
+      colPlatform: "平台",
+      colActor: "执行者",
+      colDetail: "详情",
+    };
+  }
+
+  return {
     title: "Settings",
-    subtitle: "Configure social accounts, personas, live browser bridge, appearance, and audit trails.",
+    subtitle: isPro
+      ? "Manage social accounts, voice & style, Browser Helper, appearance, and developer activity logs."
+      : "Manage your accounts, voice & style, Browser Helper, and preferences.",
     nav: {
-      accounts: "Accounts",
-      personas: "Personas",
-      bridge: "Browser Bridge",
-      appearance: "Appearance & Runtime",
-      audit: "Audit Log",
+      accounts: "My Accounts",
+      personas: "My Voice & Style",
+      bridge: "Browser Helper",
+      appearance: "Appearance & Backup",
+      audit: "Activity & Developer",
     } as Record<SettingsSection, string>,
     // Accounts
-    accountsTitle: "Configured Accounts",
-    addAccount: "Add Account",
-    verifyAll: "Verify All",
-    emptyAccounts: "No accounts configured yet. Add an account to get started.",
-    channelOfficial: "Official API",
-    channelBridge: "Browser Bridge",
-    lastVerified: "Verified: ",
-    neverVerified: "Never verified",
-    btnVerify: "Verify",
+    accountsTitle: "My Accounts",
+    addAccount: "Connect Account",
+    verifyAll: isPro ? "Verify All" : "Check All",
+    emptyAccounts: "No accounts connected yet. Click 'Connect Account' above to add one.",
+    channelOfficial: isPro ? "Official API" : "Direct Account",
+    channelBridge: isPro ? "Browser Bridge" : "Browser Helper",
+    lastVerified: isPro ? "Verified: " : "Last checked: ",
+    neverVerified: isPro ? "Never verified" : "Not checked yet",
+    btnVerify: isPro ? "Verify" : "Check",
     btnEdit: "Edit",
     btnDelete: "Delete",
     confirmDelete: "Confirm Delete",
     cancel: "Cancel",
     accountStatus: {
-      connected: "Connected",
-      disconnected: "Disconnected",
+      connected: isPro ? "Connected" : "Ready",
+      disconnected: "Not Connected",
       expired: "Expired",
-      error: "Error",
+      error: isPro ? "Error" : "Issue",
     } as Record<SocialAccount["status"], string>,
     // Personas
-    personasTitle: "Personas",
-    newPersona: "New Persona",
+    personasTitle: "My Voice & Style",
+    newPersona: "New Style",
     defaultBadge: "Default",
-    personaEditorTitle: "Persona Editor",
-    creatingPersona: "Create New Persona",
-    labelName: "Name",
-    labelBio: "Bio / Identity",
-    labelTone: "Tone Guidelines",
-    labelFaq: "Project FAQ",
-    labelStyleExamples: "Style Examples (one per line)",
-    labelBannedWords: "Banned Words (comma-separated)",
-    labelAutoReplyCats: "Auto-Reply Categories (comma-separated)",
-    labelIsDefault: "Set as default persona",
-    savePersona: "Save Changes",
-    createPersona: "Create Persona",
-    deletePersona: "Delete Persona",
+    personaEditorTitle: "Edit Voice & Style",
+    creatingPersona: "Create New Voice & Style",
+    labelName: "Style Name",
+    placeholderName: "e.g. Tech & Vlog Creator",
+    labelBio: "About You",
+    placeholderBio: "e.g. Tech reviewer sharing everyday gear and workflow tips",
+    labelTone: "How You Talk to Fans",
+    placeholderTone: "e.g. Friendly, conversational, no corporate buzzwords",
+    labelFaq: "Common Fan Questions & Answers",
+    placeholderFaq: "e.g. Q: What camera do you use? A: Sony A7IV with a 35mm lens.",
+    labelStyleExamples: "Sample Lines You Might Write (one per line)",
+    placeholderStyleExamples: "e.g. Tested this for two weeks — here is what actually stood out.",
+    labelBannedWords: "Words AI Should Never Say",
+    placeholderBannedWords: "Comma-separated, e.g. game-changer, synergy",
+    labelAutoReplyCats: isPro
+      ? "Auto-Reply Categories (comma-separated)"
+      : "Comment Types AI Can Draft Replies For",
+    labelIsDefault: "Use as default voice & style",
+    savePersona: "Save Style",
+    createPersona: "Create Style",
+    deletePersona: "Delete Style",
     // Bridge
-    bridgeTitle: "Live Browser Bridge",
-    openGuide: "Setup Guide",
-    connectedClients: "Connected Clients",
-    activePlatforms: "Active Platforms",
-    noBridgeClients: "No browser bridge extensions are connected. Open the setup guide to load the local extension.",
+    bridgeTitle: "Browser Helper",
+    openGuide: "Quick Start Guide",
+    bridgeReadyText: (clients: number, tabs: number) =>
+      `${clients} browser${clients === 1 ? "" : "s"} connected · ${tabs} platform tab${tabs === 1 ? "" : "s"}`,
+    bridgeOfflineText: "Not Connected",
+    connectedClients: isPro ? "Connected Clients" : "Connected Browsers",
+    activePlatforms: "Connected Platforms",
+    bridgeStepsTitle: "Connect Bilibili, Xiaohongshu & Zhihu in 3 Steps",
+    bridgeSteps: [
+      {
+        num: "1",
+        title: "Open Chrome / Edge Extensions",
+        desc: "Go to chrome://extensions in your browser and enable Developer Mode.",
+      },
+      {
+        num: "2",
+        title: "Load the Extension Folder",
+        desc: "Click 'Load unpacked' and select this project's extension folder.",
+      },
+      {
+        num: "3",
+        title: "Sign In to Your Platforms",
+        desc: "Stay logged in on Bilibili, Xiaohongshu, or Zhihu — it connects automatically.",
+      },
+    ],
+    noBridgeClients:
+      "Browser Helper is not connected yet. Follow the 3 steps above and it will light up automatically.",
     clientConnectedAt: "Connected: ",
     clientLastPing: "Last ping: ",
-    activeTabs: "Active Platform Tabs",
-    noTabs: "No active platform tabs detected",
-    // Appearance & Runtime
+    activeTabs: "Connected Platform Tabs",
+    noTabs: "No logged-in platform tabs detected yet. Open Bilibili, Xiaohongshu, or Zhihu in your browser.",
+    tabConnectedBadge: "Connected",
+    // Appearance & Backup
+    modeCardTitle: "Interface Mode",
+    modeCardDesc: "Choose how simple or detailed you want the workspace to be. Switch anytime.",
+    modeCreatorTitle: "Simple Creator Mode (Recommended)",
+    modeCreatorDesc: "Clean, jargon-free workspace focused on creating posts and replying to fans.",
+    modeProTitle: "Pro / Developer Mode",
+    modeProDesc: "Shows model details, test controls, advanced request details, and full activity logs.",
+    modeActiveBadge: "Active",
     appearanceTitle: "Appearance & Language",
     labelTheme: "Theme",
     themeLight: "Light",
@@ -212,27 +315,29 @@ const COPY = {
     densityComfortable: "Comfortable",
     densityCompact: "Compact",
     labelLanguage: "Language",
-    runtimeTitle: "LLM Runtime",
-    runtimeMode: "LLM Mode",
+    runtimeTitle: "Model Runtime (Developer)",
+    runtimeMode: "Mode",
     runtimePrimary: "Primary Model",
-    runtimeTriage: "Triage Model",
-    exportTitle: "Workspace Export",
-    exportDesc: "Export accounts, personas, drafts, and dashboard summary as a portable JSON backup.",
-    exportBtn: "Export Workspace JSON",
-    // Audit
-    auditTitle: "Audit Log",
+    runtimeTriage: "Review Model",
+    exportTitle: "Data Backup",
+    exportDesc: isPro
+      ? "Export accounts, voice profiles, drafts, and summary data as a portable JSON backup."
+      : "Save a local backup of your accounts, voice styles, and drafts anytime.",
+    exportBtn: "Export My Data Backup",
+    // Audit (Pro only)
+    auditTitle: "Activity & Developer Log",
     auditSearch: "Search action, actor, target, or details...",
     allPlatforms: "All Platforms",
     allStatuses: "All Statuses",
-    emptyAudit: "No audit entries match your filters.",
+    emptyAudit: "No activity entries match your filters.",
     colTime: "Time",
     colStatus: "Status",
     colAction: "Action",
     colPlatform: "Platform",
     colActor: "Actor",
     colDetail: "Details",
-  },
-} as const;
+  };
+}
 
 interface PersonaFormState {
   name: string;
@@ -282,11 +387,11 @@ function parsePersonaForm(form: PersonaFormState): Omit<PersonaProfile, "id"> {
       .map((s) => s.trim())
       .filter(Boolean),
     bannedWords: form.bannedWordsText
-      .split(",")
+      .split(/[,，]/)
       .map((s) => s.trim())
       .filter(Boolean),
     autoReplyCategories: form.autoReplyCategoriesText
-      .split(",")
+      .split(/[,，]/)
       .map((s) => s.trim())
       .filter(Boolean),
     isDefault: form.isDefault,
@@ -315,6 +420,7 @@ export function SettingsView({
   lang,
   theme,
   density,
+  uiMode = "creator",
   accounts,
   personas,
   bridgeStatus,
@@ -324,6 +430,7 @@ export function SettingsView({
   onChangeLang,
   onChangeTheme,
   onChangeDensity,
+  onChangeUiMode,
   onAddAccount,
   onEditAccount,
   onDeleteAccount,
@@ -335,14 +442,17 @@ export function SettingsView({
   onExportWorkspace,
   onOpenGuide,
 }: SettingsViewProps) {
-  const c = COPY[lang];
+  const isPro = uiMode === "pro";
+  const c = buildCopy(lang, isPro);
   const pNames = PLATFORM_LABELS[lang];
+  const catLabels = AUTO_REPLY_LABELS[lang];
   const isBusy = busyKey !== null;
 
   const [section, setSection] = useState<SettingsSection>("accounts");
+  const activeSection: SettingsSection = !isPro && section === "audit" ? "accounts" : section;
   const [confirmDeleteAccId, setConfirmDeleteAccId] = useState<string | null>(null);
 
-  // Persona management state
+  // Voice & style management state
   const [creatingNewPersona, setCreatingNewPersona] = useState(false);
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>(() => personas[0]?.id ?? "");
   const [personaForm, setPersonaForm] = useState<PersonaFormState>(() =>
@@ -350,7 +460,6 @@ export function SettingsView({
   );
   const [personaDirtyId, setPersonaDirtyId] = useState<string | null>(null);
 
-  // Sync form when switching or when initial personas arrive
   const activePersona = useMemo(() => {
     if (creatingNewPersona) return null;
     return personas.find((p) => p.id === selectedPersonaId) ?? personas[0] ?? null;
@@ -374,7 +483,7 @@ export function SettingsView({
     }
   };
 
-  // Audit filter state
+  // Audit filter state (Pro mode)
   const [auditPlatform, setAuditPlatform] = useState<PlatformId | "all">("all");
   const [auditStatus, setAuditStatus] = useState<string>("all");
   const [auditSearch, setAuditSearch] = useState("");
@@ -408,6 +517,11 @@ export function SettingsView({
     });
   }, [audit, auditPlatform, auditStatus, auditSearch]);
 
+  const allBridgeTabs = useMemo(
+    () => (bridgeStatus?.clients ?? []).flatMap((client) => client.tabs),
+    [bridgeStatus],
+  );
+
   const handleSavePersona = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload = parsePersonaForm(effectiveForm);
@@ -422,13 +536,13 @@ export function SettingsView({
         setPersonaDirtyId(null);
       }
     } catch {
-      // Error notice is displayed by App; preserve unsaved persona edits.
+      // Error notice is displayed by App; preserve unsaved edits.
     }
   };
 
   const toggleAutoReplyCategory = (cat: string) => {
     const current = effectiveForm.autoReplyCategoriesText
-      .split(",")
+      .split(/[,，]/)
       .map((s) => s.trim())
       .filter(Boolean);
     const next = current.includes(cat) ? current.filter((x) => x !== cat) : [...current, cat];
@@ -438,9 +552,9 @@ export function SettingsView({
   const navItems: Array<{ id: SettingsSection; label: string; count?: number }> = [
     { id: "accounts", label: c.nav.accounts, count: accounts.length },
     { id: "personas", label: c.nav.personas, count: personas.length },
-    { id: "bridge", label: c.nav.bridge, count: bridgeStatus?.connectedClients ?? 0 },
+    { id: "bridge", label: c.nav.bridge, count: allBridgeTabs.length },
     { id: "appearance", label: c.nav.appearance },
-    { id: "audit", label: c.nav.audit, count: audit.length },
+    ...(isPro ? [{ id: "audit" as const, label: c.nav.audit, count: audit.length }] : []),
   ];
 
   const accountStatusTone = (status: SocialAccount["status"]) => {
@@ -458,14 +572,7 @@ export function SettingsView({
         </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(190px, 220px) minmax(0, 1fr)",
-          gap: 16,
-          alignItems: "start",
-        }}
-      >
+      <div className="settings-layout-grid">
         {/* Left Settings Directory Sub-Nav */}
         <nav
           aria-label={c.title}
@@ -478,7 +585,7 @@ export function SettingsView({
           }}
         >
           {navItems.map((item) => {
-            const active = section === item.id;
+            const active = activeSection === item.id;
             return (
               <button
                 key={item.id}
@@ -501,7 +608,7 @@ export function SettingsView({
         {/* Right Section Panel */}
         <div className="mac-stack" style={{ minWidth: 0 }}>
           {/* ACCOUNTS SECTION */}
-          {section === "accounts" && (
+          {activeSection === "accounts" && (
             <section
               className="mac-card mac-stack-sm"
               style={{
@@ -551,7 +658,7 @@ export function SettingsView({
                           border: "1px solid var(--border-subtle, var(--border))",
                         }}
                       >
-                        <div className="mac-between">
+                        <div className="mac-between" style={{ gap: 10, flexWrap: "wrap" }}>
                           <div className="mac-row" style={{ gap: 10 }}>
                             <span
                               className="platform-squircle"
@@ -575,7 +682,7 @@ export function SettingsView({
                                   {acc.handle}
                                 </span>
                               </div>
-                              <div className="mac-row" style={{ gap: 6, marginTop: 3 }}>
+                              <div className="mac-row" style={{ gap: 6, marginTop: 3, flexWrap: "wrap" }}>
                                 <span className="mac-pill neutral">{pNames[acc.platform]}</span>
                                 <span
                                   className={`mac-pill ${
@@ -664,8 +771,8 @@ export function SettingsView({
             </section>
           )}
 
-          {/* PERSONAS SECTION */}
-          {section === "personas" && (
+          {/* PERSONAS / VOICE & STYLE SECTION */}
+          {activeSection === "personas" && (
             <div className="mac-stack">
               <section
                 className="mac-card mac-stack-sm"
@@ -690,7 +797,7 @@ export function SettingsView({
                   </button>
                 </div>
 
-                <div className="mac-row" style={{ gap: 8 }}>
+                <div className="mac-row" style={{ gap: 8, flexWrap: "wrap" }}>
                   {personas.map((p) => {
                     const active = !creatingNewPersona && activePersona?.id === p.id;
                     return (
@@ -763,6 +870,7 @@ export function SettingsView({
                         id="persona-name"
                         className="mac-input"
                         value={effectiveForm.name}
+                        placeholder={c.placeholderName}
                         onChange={(e) => updateFormField("name", e.target.value)}
                         required
                       />
@@ -775,6 +883,7 @@ export function SettingsView({
                         id="persona-bio"
                         className="mac-input"
                         value={effectiveForm.bio}
+                        placeholder={c.placeholderBio}
                         onChange={(e) => updateFormField("bio", e.target.value)}
                       />
                     </div>
@@ -789,6 +898,7 @@ export function SettingsView({
                       className="mac-input"
                       rows={2}
                       value={effectiveForm.toneGuidelines}
+                      placeholder={c.placeholderTone}
                       onChange={(e) => updateFormField("toneGuidelines", e.target.value)}
                     />
                   </div>
@@ -802,6 +912,7 @@ export function SettingsView({
                       className="mac-input"
                       rows={3}
                       value={effectiveForm.projectFaq}
+                      placeholder={c.placeholderFaq}
                       onChange={(e) => updateFormField("projectFaq", e.target.value)}
                     />
                   </div>
@@ -815,6 +926,7 @@ export function SettingsView({
                       className="mac-input"
                       rows={3}
                       value={effectiveForm.styleExamplesText}
+                      placeholder={c.placeholderStyleExamples}
                       onChange={(e) => updateFormField("styleExamplesText", e.target.value)}
                     />
                   </div>
@@ -822,7 +934,9 @@ export function SettingsView({
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                      gridTemplateColumns: isPro
+                        ? "repeat(auto-fit, minmax(220px, 1fr))"
+                        : "minmax(0, 1fr)",
                       gap: 10,
                     }}
                   >
@@ -834,42 +948,48 @@ export function SettingsView({
                         id="persona-banned"
                         className="mac-input"
                         value={effectiveForm.bannedWordsText}
+                        placeholder={c.placeholderBannedWords}
                         onChange={(e) => updateFormField("bannedWordsText", e.target.value)}
                       />
                     </div>
-                    <div>
-                      <label className="mac-label" htmlFor="persona-autoreply">
-                        {c.labelAutoReplyCats}
-                      </label>
-                      <input
-                        id="persona-autoreply"
-                        className="mac-input"
-                        value={effectiveForm.autoReplyCategoriesText}
-                        onChange={(e) =>
-                          updateFormField("autoReplyCategoriesText", e.target.value)
-                        }
-                      />
-                    </div>
+                    {isPro && (
+                      <div>
+                        <label className="mac-label" htmlFor="persona-autoreply">
+                          {c.labelAutoReplyCats}
+                        </label>
+                        <input
+                          id="persona-autoreply"
+                          className="mac-input"
+                          value={effectiveForm.autoReplyCategoriesText}
+                          onChange={(e) =>
+                            updateFormField("autoReplyCategoriesText", e.target.value)
+                          }
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  <div className="mac-row" style={{ gap: 6 }}>
-                    {AUTO_REPLY_PRESETS.map((cat) => {
-                      const active = effectiveForm.autoReplyCategoriesText
-                        .split(",")
-                        .map((s) => s.trim())
-                        .includes(cat);
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          className={`mac-pill ${active ? "accent" : "neutral"}`}
-                          style={{ border: "none", cursor: "pointer" }}
-                          onClick={() => toggleAutoReplyCategory(cat)}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
+                  <div>
+                    {!isPro && <div className="mac-label">{c.labelAutoReplyCats}</div>}
+                    <div className="mac-row" style={{ gap: 6, flexWrap: "wrap" }}>
+                      {AUTO_REPLY_PRESETS.map((cat) => {
+                        const active = effectiveForm.autoReplyCategoriesText
+                          .split(/[,，]/)
+                          .map((s) => s.trim())
+                          .includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            className={`mac-pill ${active ? "accent" : "neutral"}`}
+                            style={{ border: "none", cursor: "pointer" }}
+                            onClick={() => toggleAutoReplyCategory(cat)}
+                          >
+                            {isPro ? `${catLabels[cat] ?? cat} (${cat})` : (catLabels[cat] ?? cat)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <label
@@ -917,8 +1037,8 @@ export function SettingsView({
             </div>
           )}
 
-          {/* BRIDGE SECTION */}
-          {section === "bridge" && (
+          {/* BROWSER HELPER / BRIDGE SECTION */}
+          {activeSection === "bridge" && (
             <section
               className="mac-card mac-stack-sm"
               style={{
@@ -926,12 +1046,95 @@ export function SettingsView({
                 border: "1px solid var(--border-subtle, var(--border))",
               }}
             >
-              <div className="mac-between">
-                <strong style={{ fontSize: 15 }}>{c.bridgeTitle}</strong>
+              <div className="mac-between" style={{ gap: 10, flexWrap: "wrap" }}>
+                <div className="mac-row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <strong style={{ fontSize: 15 }}>{c.bridgeTitle}</strong>
+                  <span
+                    className={`mac-pill ${
+                      (bridgeStatus?.connectedClients ?? 0) > 0 ? "ok" : "neutral"
+                    }`}
+                  >
+                    <span
+                      className={`status-dot ${
+                        (bridgeStatus?.connectedClients ?? 0) > 0 ? "ok" : "warn"
+                      }`}
+                    />
+                    {(bridgeStatus?.connectedClients ?? 0) > 0
+                      ? c.bridgeReadyText(
+                          bridgeStatus?.connectedClients ?? 0,
+                          allBridgeTabs.length,
+                        )
+                      : c.bridgeOfflineText}
+                  </span>
+                </div>
                 <button type="button" className="mac-btn primary" onClick={onOpenGuide}>
                   <BookIcon size={14} />
                   <span>{c.openGuide}</span>
                 </button>
+              </div>
+
+              {/* 3-step visual setup guide */}
+              <div
+                style={{
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  background: "var(--bg-subtle, var(--bg-surface-subtle))",
+                  border: "1px solid var(--border-subtle, var(--border))",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                }}
+              >
+                <strong style={{ fontSize: 13 }}>{c.bridgeStepsTitle}</strong>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  {c.bridgeSteps.map((step) => (
+                    <div
+                      key={step.num}
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: 9,
+                        background: "var(--bg-card, var(--bg-surface))",
+                        border: "1px solid var(--border-subtle, var(--border))",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                      }}
+                    >
+                      <div className="mac-row" style={{ gap: 7 }}>
+                        <span
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: "50%",
+                            background: "var(--accent-soft)",
+                            color: "var(--accent-text)",
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {step.num}
+                        </span>
+                        <span style={{ fontSize: 12.5, fontWeight: 600 }}>{step.title}</span>
+                      </div>
+                      <p
+                        className="mac-muted"
+                        style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}
+                      >
+                        {step.desc}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div
@@ -949,7 +1152,7 @@ export function SettingsView({
                 </div>
                 <div className="metric-chip">
                   <span>{c.activePlatforms}</span>
-                  <div className="mac-row" style={{ gap: 5, marginTop: 3 }}>
+                  <div className="mac-row" style={{ gap: 5, marginTop: 3, flexWrap: "wrap" }}>
                     {(bridgeStatus?.platforms ?? []).length === 0 ? (
                       <span className="mac-muted">-</span>
                     ) : (
@@ -966,7 +1169,7 @@ export function SettingsView({
 
               {(bridgeStatus?.clients ?? []).length === 0 ? (
                 <div className="mac-empty">{c.noBridgeClients}</div>
-              ) : (
+              ) : isPro ? (
                 <div className="mac-stack-sm">
                   {(bridgeStatus?.clients ?? []).map((client) => (
                     <article
@@ -1051,13 +1254,154 @@ export function SettingsView({
                     </article>
                   ))}
                 </div>
+              ) : (
+                <div className="mac-stack-sm">
+                  <div className="mac-label">{c.activeTabs}</div>
+                  {allBridgeTabs.length === 0 ? (
+                    <div className="mac-muted" style={{ fontSize: 12.5 }}>
+                      {c.noTabs}
+                    </div>
+                  ) : (
+                    <div className="mac-stack-sm" style={{ gap: 6 }}>
+                      {allBridgeTabs.map((tab, idx) => (
+                        <div
+                          key={`${tab.platform}-${tab.tabId}-${idx}`}
+                          className="mac-between"
+                          style={{
+                            padding: "8px 11px",
+                            borderRadius: 8,
+                            background: "var(--bg-subtle, var(--bg-surface-subtle))",
+                            border: "1px solid var(--border-subtle, var(--border))",
+                            fontSize: 12.5,
+                            gap: 10,
+                          }}
+                        >
+                          <div className="mac-row" style={{ gap: 8, minWidth: 0 }}>
+                            <span className="mac-pill accent">
+                              <PlatformIcon platform={tab.platform} size={11} />
+                              {pNames[tab.platform]}
+                            </span>
+                            <span
+                              style={{
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                color: "var(--text-primary, var(--text))",
+                              }}
+                              title={tab.title || tab.url}
+                            >
+                              {tab.title || tab.url}
+                            </span>
+                          </div>
+                          <span className="mac-pill ok" style={{ flexShrink: 0 }}>
+                            {c.tabConnectedBadge}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           )}
 
-          {/* APPEARANCE & RUNTIME SECTION */}
-          {section === "appearance" && (
+          {/* APPEARANCE & BACKUP SECTION */}
+          {activeSection === "appearance" && (
             <div className="mac-stack">
+              {/* UI Mode Switcher Card */}
+              <section
+                className="mac-card mac-stack-sm"
+                style={{
+                  background: "var(--bg-card, var(--bg-surface))",
+                  border: "1px solid var(--border-subtle, var(--border))",
+                }}
+              >
+                <div>
+                  <strong style={{ fontSize: 15 }}>{c.modeCardTitle}</strong>
+                  <p className="mac-muted" style={{ margin: "3px 0 0", fontSize: 12.5 }}>
+                    {c.modeCardDesc}
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  {(
+                    [
+                      {
+                        id: "creator" as const,
+                        title: c.modeCreatorTitle,
+                        desc: c.modeCreatorDesc,
+                      },
+                      {
+                        id: "pro" as const,
+                        title: c.modeProTitle,
+                        desc: c.modeProDesc,
+                      },
+                    ] as const
+                  ).map((option) => {
+                    const selected = uiMode === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={!onChangeUiMode}
+                        onClick={() => onChangeUiMode?.(option.id)}
+                        style={{
+                          textAlign: "left",
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          border: selected
+                            ? "1.5px solid var(--accent)"
+                            : "1px solid var(--border-strong)",
+                          background: selected
+                            ? "var(--accent-soft)"
+                            : "var(--bg-subtle, var(--bg-surface-subtle))",
+                          color: "var(--text)",
+                          cursor: onChangeUiMode ? "pointer" : "default",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 5,
+                          transition: "border-color 140ms ease, background 140ms ease",
+                        }}
+                      >
+                        <div className="mac-between" style={{ gap: 8 }}>
+                          <span
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: selected ? "var(--accent-text)" : "var(--text)",
+                            }}
+                          >
+                            {option.title}
+                          </span>
+                          {selected && (
+                            <span className="mac-pill accent" style={{ flexShrink: 0 }}>
+                              {c.modeActiveBadge}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            lineHeight: 1.5,
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {option.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
               <section
                 className="mac-card mac-stack-sm"
                 style={{
@@ -1089,23 +1433,25 @@ export function SettingsView({
                   </div>
                 </div>
 
-                <div className="mac-between">
-                  <span style={{ fontSize: 13.5, fontWeight: 500 }}>{c.labelDensity}</span>
-                  <div className="mac-segmented" role="radiogroup" aria-label={c.labelDensity}>
-                    {(["comfortable", "compact"] as const).map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        role="radio"
-                        aria-checked={density === d}
-                        className={`seg-btn ${density === d ? "active" : ""}`}
-                        onClick={() => onChangeDensity(d)}
-                      >
-                        {d === "comfortable" ? c.densityComfortable : c.densityCompact}
-                      </button>
-                    ))}
+                {isPro && (
+                  <div className="mac-between">
+                    <span style={{ fontSize: 13.5, fontWeight: 500 }}>{c.labelDensity}</span>
+                    <div className="mac-segmented" role="radiogroup" aria-label={c.labelDensity}>
+                      {(["comfortable", "compact"] as const).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          role="radio"
+                          aria-checked={density === d}
+                          className={`seg-btn ${density === d ? "active" : ""}`}
+                          onClick={() => onChangeDensity(d)}
+                        >
+                          {d === "comfortable" ? c.densityComfortable : c.densityCompact}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="mac-between">
                   <span style={{ fontSize: 13.5, fontWeight: 500 }}>{c.labelLanguage}</span>
@@ -1117,7 +1463,7 @@ export function SettingsView({
                       className={`seg-btn ${lang === "zh" ? "active" : ""}`}
                       onClick={() => onChangeLang("zh")}
                     >
-                      中文
+                      简体中文
                     </button>
                     <button
                       type="button"
@@ -1132,45 +1478,49 @@ export function SettingsView({
                 </div>
               </section>
 
-              <section
-                className="mac-card mac-stack-sm"
-                style={{
-                  background: "var(--bg-card, var(--bg-surface))",
-                  border: "1px solid var(--border-subtle, var(--border))",
-                }}
-              >
-                <strong style={{ fontSize: 15 }}>{c.runtimeTitle}</strong>
-                <div
+              {isPro && (
+                <section
+                  className="mac-card mac-stack-sm"
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: 10,
+                    background: "var(--bg-card, var(--bg-surface))",
+                    border: "1px solid var(--border-subtle, var(--border))",
                   }}
                 >
-                  <div className="metric-chip">
-                    <span>{c.runtimeMode}</span>
-                    <strong>{dashboard?.llmMode ?? "-"}</strong>
+                  <strong style={{ fontSize: 15 }}>{c.runtimeTitle}</strong>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: 10,
+                    }}
+                  >
+                    <div className="metric-chip">
+                      <span>{c.runtimeMode}</span>
+                      <strong>{dashboard?.llmMode ?? "-"}</strong>
+                    </div>
+                    <div className="metric-chip">
+                      <span>{c.runtimePrimary}</span>
+                      <strong style={{ fontSize: 13, wordBreak: "break-all" }}>
+                        {dashboard?.primaryModel ?? "-"}
+                      </strong>
+                    </div>
+                    <div className="metric-chip">
+                      <span>{c.runtimeTriage}</span>
+                      <strong style={{ fontSize: 13, wordBreak: "break-all" }}>
+                        {dashboard?.triageModel ?? "-"}
+                      </strong>
+                    </div>
                   </div>
-                  <div className="metric-chip">
-                    <span>{c.runtimePrimary}</span>
-                    <strong style={{ fontSize: 13, wordBreak: "break-all" }}>
-                      {dashboard?.primaryModel ?? "-"}
-                    </strong>
-                  </div>
-                  <div className="metric-chip">
-                    <span>{c.runtimeTriage}</span>
-                    <strong style={{ fontSize: 13, wordBreak: "break-all" }}>
-                      {dashboard?.triageModel ?? "-"}
-                    </strong>
-                  </div>
-                </div>
-              </section>
+                </section>
+              )}
 
               <section
                 className="mac-card mac-between"
                 style={{
                   background: "var(--bg-card, var(--bg-surface))",
                   border: "1px solid var(--border-subtle, var(--border))",
+                  gap: 12,
+                  flexWrap: "wrap",
                 }}
               >
                 <div>
@@ -1192,8 +1542,8 @@ export function SettingsView({
             </div>
           )}
 
-          {/* AUDIT LOG SECTION */}
-          {section === "audit" && (
+          {/* AUDIT LOG SECTION (Pro mode only) */}
+          {isPro && activeSection === "audit" && (
             <section
               className="mac-card mac-stack-sm"
               style={{

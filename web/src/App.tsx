@@ -32,6 +32,7 @@ import { ALL_PLATFORMS, Icons, PLATFORM_META, PlatformIcon } from "./platforms";
 type WorkspaceTab = "overview" | "promo" | "inbox" | "approvals" | "settings";
 type ThemeMode = "light" | "dark" | "system";
 type DensityMode = "compact" | "comfortable";
+export type UiMode = "creator" | "pro";
 
 type ActiveView =
   | { kind: "workspace"; tab: WorkspaceTab }
@@ -86,7 +87,17 @@ function getInitialDensity(): DensityMode {
   } catch {
     // ignore storage errors
   }
-  return "compact";
+  return "comfortable";
+}
+
+function getInitialUiMode(): UiMode {
+  try {
+    const saved = localStorage.getItem("social-pilot-ui-mode");
+    if (saved === "creator" || saved === "pro") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "creator";
 }
 
 function getInitialSidebarCollapsed(): boolean {
@@ -104,6 +115,7 @@ export function App() {
   );
   const [locale, setLocale] = useState<Locale>(getInitialLocale);
   const [density, setDensity] = useState<DensityMode>(getInitialDensity);
+  const [uiMode, setUiMode] = useState<UiMode>(getInitialUiMode);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
     getInitialSidebarCollapsed
   );
@@ -111,6 +123,7 @@ export function App() {
 
   const t = MESSAGES[locale];
   const isZh = locale === "zh";
+  const isPro = uiMode === "pro";
 
   const [view, setView] = useState<ActiveView>({ kind: "workspace", tab: "overview" });
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -189,6 +202,15 @@ export function App() {
       // ignore
     }
   }, [density]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-ui-mode", uiMode);
+    try {
+      localStorage.setItem("social-pilot-ui-mode", uiMode);
+    } catch {
+      // ignore
+    }
+  }, [uiMode]);
 
   useEffect(() => {
     try {
@@ -309,8 +331,8 @@ export function App() {
       a.remove();
       URL.revokeObjectURL(url);
       return isZh
-        ? "已导出工作区 JSON 备份文件。"
-        : "Workspace JSON backup downloaded.";
+        ? "已导出备份文件。"
+        : "Backup file downloaded.";
     }, "export");
   }, [runAction, isZh]);
 
@@ -339,11 +361,19 @@ export function App() {
     status === "connected" ? "ok" : status === "error" ? "danger" : "warn";
 
   const navigateWorkspace = useCallback((tab: WorkspaceTab) => {
+    setPromoInitialPlatform(null);
     setView({ kind: "workspace", tab });
     setMobileNavOpen(false);
   }, []);
 
+  const openPromoForPlatform = useCallback((platform: PlatformId) => {
+    setPromoInitialPlatform(platform);
+    setView({ kind: "workspace", tab: "promo" });
+    setMobileNavOpen(false);
+  }, []);
+
   const navigatePlatform = useCallback((platform: PlatformId) => {
+    setPromoInitialPlatform(null);
     setView({ kind: "platform", platform });
     setMobileNavOpen(false);
   }, []);
@@ -389,7 +419,7 @@ export function App() {
       await runAction(async () => {
         await api.createDraft(payload);
         setDraftModalState({ open: false });
-        return isZh ? "已创建草稿并送入审批队列。" : "Draft created and queued for approval.";
+        return isZh ? "草稿已保存，并放入「待确认发布」。" : "Draft saved and added to Ready to Post.";
       }, "create-draft");
     },
     [runAction, isZh]
@@ -411,7 +441,7 @@ export function App() {
       await runAction(async () => {
         await api.resubmitDraft(id);
         setDraftModalState({ open: false });
-        return isZh ? "已重新提交审批。" : "Draft resubmitted for approval.";
+        return isZh ? "已重新放入「待确认发布」。" : "Added back to Ready to Post.";
       }, `resubmit-draft-${id}`);
     },
     [runAction, isZh]
@@ -424,8 +454,8 @@ export function App() {
         id: "ws-overview",
         group: "workspace",
         label: t.navOverview,
-        subtitle: isZh ? "全局指标、发布矩阵与活跃热力图" : "KPIs, Publish Matrix & Heatmap",
-        keywords: ["overview", "home", "dashboard", "概览"],
+        subtitle: isZh ? "查看平台状态与待办事项" : "Platform status & creator overview",
+        keywords: ["overview", "home", "dashboard", "首页", "概览"],
         icon: <Icons.Grid size={14} />,
         onSelect: () => navigateWorkspace("overview"),
       },
@@ -433,8 +463,8 @@ export function App() {
         id: "ws-promo",
         group: "workspace",
         label: t.navPromo,
-        subtitle: isZh ? "一稿多平台原生改写与预览" : "Multi-platform promo adaptation",
-        keywords: ["promo", "draft", "publish", "宣发", "草稿"],
+        subtitle: isZh ? "写一次内容，自动改写发往多个平台" : "Write once and adapt for every platform",
+        keywords: ["promo", "draft", "publish", "发新内容", "草稿"],
         icon: <Icons.Sparkles size={14} />,
         onSelect: () => navigateWorkspace("promo"),
       },
@@ -443,9 +473,9 @@ export function App() {
         group: "workspace",
         label: t.navApprovals,
         subtitle: isZh
-          ? `当前待审批 ${pendingApprovals.length} 项`
-          : `${pendingApprovals.length} pending approvals`,
-        keywords: ["approval", "queue", "review", "审批"],
+          ? `当前待确认 ${pendingApprovals.length} 项`
+          : `${pendingApprovals.length} items ready to review`,
+        keywords: ["approval", "queue", "review", "待确认", "发布"],
         icon: <Icons.ShieldCheck size={14} />,
         onSelect: () => navigateWorkspace("approvals"),
       },
@@ -453,8 +483,8 @@ export function App() {
         id: "ws-inbox",
         group: "workspace",
         label: t.navInbox,
-        subtitle: isZh ? `共 ${inbox.length} 条粉丝评论` : `${inbox.length} comments`,
-        keywords: ["inbox", "comment", "triage", "收件箱", "评论"],
+        subtitle: isZh ? `共 ${inbox.length} 条粉丝评论` : `${inbox.length} fan comments`,
+        keywords: ["inbox", "comment", "triage", "粉丝", "评论"],
         icon: <Icons.Inbox size={14} />,
         onSelect: () => navigateWorkspace("inbox"),
       },
@@ -462,8 +492,8 @@ export function App() {
         id: "ws-settings",
         group: "workspace",
         label: t.navSettings,
-        subtitle: isZh ? "账号、人设、桥接、外观与审计" : "Accounts, Personas, Bridge & Audit",
-        keywords: ["settings", "persona", "mcp", "theme", "设置", "人设"],
+        subtitle: isZh ? "账号连接、说话风格、小助手与外观" : "Accounts, Voice & Style, Helper & Theme",
+        keywords: ["settings", "persona", "theme", "设置", "说话风格"],
         icon: <Icons.Sliders size={14} />,
         onSelect: () => navigateWorkspace("settings"),
       },
@@ -497,22 +527,22 @@ export function App() {
       {
         id: "act-verify-all",
         group: "actions",
-        label: isZh ? "批量校验全部账号授权" : "Verify All Accounts",
-        keywords: ["verify", "check", "auth", "校验"],
+        label: isZh ? "检查所有账号连接状态" : "Check All Account Connections",
+        keywords: ["verify", "check", "auth", "检查", "连接"],
         onSelect: () =>
           void runAction(async () => {
             const results = await api.verifyAllAccounts();
             const okCount = results.filter((r) => r.ok).length;
             return isZh
-              ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
-              : `Verified ${okCount} / ${results.length} accounts.`;
+              ? `连接检查完成：${okCount} / ${results.length} 个账号正常。`
+              : `Checked all accounts: ${okCount} / ${results.length} connected.`;
           }, "verify-all").catch(() => {}),
       },
       {
         id: "act-triage-all",
         group: "actions",
         label: t.btnTriageAll,
-        keywords: ["triage", "inbox", "ai", "分诊"],
+        keywords: ["triage", "inbox", "ai", "回复", "评论"],
         onSelect: () =>
           void runAction(async () => {
             const res = await api.triageAll(false);
@@ -522,15 +552,15 @@ export function App() {
       {
         id: "act-export",
         group: "actions",
-        label: isZh ? "导出工作区 JSON 备份" : "Export Workspace JSON Backup",
-        keywords: ["export", "backup", "json", "导出", "备份"],
+        label: isZh ? "导出数据备份" : "Export Backup",
+        keywords: ["export", "backup", "导出", "备份"],
         onSelect: () => void handleExportWorkspace().catch(() => {}),
       },
       {
         id: "act-guide",
         group: "actions",
-        label: isZh ? "打开快速上手与桥接诊断" : "Open Quick Guide & Bridge Status",
-        keywords: ["guide", "help", "bridge", "引导", "插件"],
+        label: isZh ? "打开使用指南与浏览器小助手" : "Open Guide & Browser Helper",
+        keywords: ["guide", "help", "helper", "指南", "怎么用", "小助手"],
         onSelect: () => setGuideOpen(true),
       },
       {
@@ -540,6 +570,21 @@ export function App() {
         keywords: ["theme", "dark", "light", "主题", "深色", "浅色"],
         onSelect: () =>
           setThemeMode(resolvedTheme === "dark" ? "light" : "dark"),
+      },
+      {
+        id: "act-toggle-ui-mode",
+        group: "actions",
+        label:
+          uiMode === "creator"
+            ? isZh
+              ? "切换为专业模式"
+              : "Switch to Pro Mode"
+            : isZh
+              ? "切换为简洁模式"
+              : "Switch to Simple Mode",
+        keywords: ["mode", "creator", "pro", "simple", "简洁", "专业", "模式"],
+        onSelect: () =>
+          setUiMode((m) => (m === "creator" ? "pro" : "creator")),
       },
       {
         id: "act-toggle-density",
@@ -577,7 +622,26 @@ export function App() {
     handleExportWorkspace,
     resolvedTheme,
     density,
+    uiMode,
   ]);
+
+  const currentViewTitle = useMemo(() => {
+    if (view.kind === "platform") {
+      return t.platforms[view.platform].name;
+    }
+    switch (view.tab) {
+      case "overview":
+        return t.navOverview;
+      case "promo":
+        return t.navPromo;
+      case "approvals":
+        return t.navApprovals;
+      case "inbox":
+        return t.navInbox;
+      case "settings":
+        return t.navSettings;
+    }
+  }, [view, t]);
 
   const bridgeClientsCount =
     bridgeStatus?.connectedClients ?? summary?.bridgeConnectedClients ?? 0;
@@ -585,7 +649,7 @@ export function App() {
 
   return (
     <div className="mac-app">
-      {/* Unified 52px macOS + CC-Switch Top Toolbar */}
+      {/* Unified 52px Top Toolbar */}
       <header className="mac-toolbar">
         <div className="toolbar-brand">
           <button
@@ -601,72 +665,118 @@ export function App() {
             <Icons.Grid size={15} />
           </span>
           <span className="app-title">SocialPilot</span>
-          <span className="app-version">{t.appVersion}</span>
+          {isPro ? (
+            <span className="app-version">{t.appVersion}</span>
+          ) : (
+            <span className="toolbar-subtitle-badge">
+              {isZh ? "创作者工作台" : "Creator Studio"}
+            </span>
+          )}
         </div>
 
-        {/* CC Switch-inspired Segmented Platform Switcher */}
-        <nav className="cc-switcher" aria-label={t.sidebarPlatforms}>
-          <button
-            className={`cc-switch-pill ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
-            onClick={() => navigateWorkspace("overview")}
-          >
-            <Icons.Grid size={13} />
-            <span>{t.all}</span>
-          </button>
-          {ALL_PLATFORMS.map((pid) => {
-            const meta = PLATFORM_META[pid];
-            const pText = t.platforms[pid];
-            const acc = accountByPlatform.get(pid);
-            const active = view.kind === "platform" && view.platform === pid;
-            return (
-              <button
-                key={pid}
-                className={`cc-switch-pill ${active ? "active" : ""}`}
-                onClick={() => navigatePlatform(pid)}
-                title={pText.name}
-              >
-                <span
-                  style={{
-                    color: pid === "x" && resolvedTheme === "dark" ? "#f5f5f7" : meta.accent,
-                    display: "inline-flex",
-                  }}
+        {/* Pro Mode: Segmented Platform Switcher | Creator Mode: Clean Page Title */}
+        {isPro ? (
+          <nav className="cc-switcher" aria-label={t.sidebarPlatforms}>
+            <button
+              className={`cc-switch-pill ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
+              onClick={() => navigateWorkspace("overview")}
+            >
+              <Icons.Grid size={13} />
+              <span>{t.all}</span>
+            </button>
+            {ALL_PLATFORMS.map((pid) => {
+              const meta = PLATFORM_META[pid];
+              const pText = t.platforms[pid];
+              const acc = accountByPlatform.get(pid);
+              const active = view.kind === "platform" && view.platform === pid;
+              return (
+                <button
+                  key={pid}
+                  className={`cc-switch-pill ${active ? "active" : ""}`}
+                  onClick={() => navigatePlatform(pid)}
+                  title={pText.name}
                 >
-                  <PlatformIcon platform={pid} size={13} />
-                </span>
-                <span>{pText.shortName}</span>
-                <span className={`status-dot ${getStatusClass(acc?.status)}`} />
-              </button>
-            );
-          })}
-        </nav>
+                  <span
+                    style={{
+                      color: pid === "x" && resolvedTheme === "dark" ? "#f5f5f7" : meta.accent,
+                      display: "inline-flex",
+                    }}
+                  >
+                    <PlatformIcon platform={pid} size={13} />
+                  </span>
+                  <span>{pText.shortName}</span>
+                  <span className={`status-dot ${getStatusClass(acc?.status)}`} />
+                </button>
+              );
+            })}
+          </nav>
+        ) : (
+          <div className="toolbar-page-title">{currentViewTitle}</div>
+        )}
 
         <div className="toolbar-actions">
+          {!isPro && (
+            <button
+              className="mac-btn primary toolbar-new-post-btn"
+              style={{ height: 30, padding: "0 12px", fontSize: 12 }}
+              onClick={() => navigateWorkspace("promo")}
+            >
+              {isZh ? "+ 发新内容" : "+ New Post"}
+            </button>
+          )}
+          {isPro && (
+            <button
+              className="mac-btn subtle toolbar-cmdk-btn"
+              style={{ height: 28, padding: "0 10px", fontSize: 12, gap: 6 }}
+              aria-label={isZh ? "打开命令面板 (Ctrl+K)" : "Open command palette (Ctrl+K)"}
+              title={isZh ? "命令面板 (Ctrl+K)" : "Command Palette (Ctrl+K)"}
+              onClick={() => setCmdkOpen(true)}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <kbd style={{ fontSize: 11, opacity: 0.75 }}>⌘K</kbd>
+            </button>
+          )}
           <button
-            className="mac-btn subtle"
-            style={{ height: 28, padding: "0 10px", fontSize: 12, gap: 6 }}
-            aria-label={isZh ? "打开命令面板 (Ctrl+K)" : "Open command palette (Ctrl+K)"}
-            title={isZh ? "命令面板 (Ctrl+K)" : "Command Palette (Ctrl+K)"}
-            onClick={() => setCmdkOpen(true)}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <kbd style={{ fontSize: 11, opacity: 0.75 }}>⌘K</kbd>
-          </button>
-          <button
-            className={`mac-pill ${bridgeClientsCount > 0 ? "ok" : "neutral"}`}
-            style={{ cursor: "pointer", border: "none" }}
-            title={isZh ? "查看浏览器桥接与新手引导" : "Browser Bridge & Quick Guide"}
+            className={`mac-pill toolbar-bridge-btn ${bridgeClientsCount > 0 ? "ok" : "neutral"}`}
+            style={{ cursor: "pointer", border: "none", height: 28, padding: "0 10px" }}
+            title={
+              isPro
+                ? isZh
+                  ? "查看浏览器桥接与新手引导"
+                  : "Browser Bridge & Quick Guide"
+                : isZh
+                  ? "查看浏览器小助手连接状态"
+                  : "Check Browser Helper connection"
+            }
             onClick={() => setGuideOpen(true)}
           >
             <Icons.Plug size={12} />
-            <span>
-              {t.bridgeLabel}: {bridgeClientsCount}
+            <span className="toolbar-btn-label">
+              {isPro
+                ? `${t.bridgeLabel}: ${bridgeClientsCount}`
+                : bridgeClientsCount > 0
+                  ? isZh
+                    ? "小助手已连接"
+                    : "Helper Connected"
+                  : isZh
+                    ? "连接浏览器小助手"
+                    : "Connect Helper"}
             </span>
           </button>
+          {!isPro && (
+            <button
+              className="mac-btn subtle toolbar-guide-btn"
+              style={{ height: 28, padding: "0 10px", fontSize: 12 }}
+              onClick={() => setGuideOpen(true)}
+            >
+              {isZh ? "怎么用" : "Guide"}
+            </button>
+          )}
           <button
-            className="mac-btn subtle"
+            className="mac-btn subtle toolbar-lang-btn"
             style={{ height: 28, padding: "0 9px", fontSize: 12 }}
             aria-label={isZh ? "Switch to English" : "切换为中文"}
             title={isZh ? "Switch to English" : "切换为中文"}
@@ -674,15 +784,17 @@ export function App() {
           >
             {isZh ? "中 / EN" : "EN / 中"}
           </button>
-          <button
-            className="icon-btn"
-            aria-label={t.refresh}
-            title={t.refresh}
-            disabled={busy}
-            onClick={() => void refreshAll()}
-          >
-            <Icons.Refresh size={16} />
-          </button>
+          {isPro && (
+            <button
+              className="icon-btn"
+              aria-label={t.refresh}
+              title={t.refresh}
+              disabled={busy}
+              onClick={() => void refreshAll()}
+            >
+              <Icons.Refresh size={16} />
+            </button>
+          )}
           <button
             className="icon-btn"
             aria-label={resolvedTheme === "dark" ? t.switchToLight : t.switchToDark}
@@ -827,7 +939,7 @@ export function App() {
           </div>
 
           <div className="sidebar-footer">
-            {!effectiveCollapsed && (
+            {!effectiveCollapsed && isPro && (
               <>
                 <div className="sidebar-footer-row">
                   <span>{t.aiEngine}</span>
@@ -845,12 +957,52 @@ export function App() {
                 </div>
               </>
             )}
+            {!effectiveCollapsed && (
+              <div
+                className="creator-mode-toggle"
+                role="group"
+                aria-label={isZh ? "界面模式切换" : "Interface mode"}
+              >
+                <button
+                  type="button"
+                  className={`creator-mode-btn ${uiMode === "creator" ? "active" : ""}`}
+                  onClick={() => setUiMode("creator")}
+                >
+                  {isZh ? "简洁模式" : "Simple"}
+                </button>
+                <button
+                  type="button"
+                  className={`creator-mode-btn ${uiMode === "pro" ? "active" : ""}`}
+                  onClick={() => setUiMode("pro")}
+                >
+                  {isZh ? "专业模式" : "Pro"}
+                </button>
+              </div>
+            )}
             <div className="sidebar-footer-actions">
               <button
                 className="mac-btn subtle"
                 style={{ width: "100%", justifyContent: "center", fontSize: 12 }}
-                title={effectiveCollapsed ? (isZh ? "展开侧边栏 (Ctrl+B)" : "Expand sidebar (Ctrl+B)") : (isZh ? "折叠侧边栏 (Ctrl+B)" : "Collapse sidebar (Ctrl+B)")}
-                onClick={() => setSidebarCollapsed((c) => !c)}
+                title={
+                  mobileNavOpen
+                    ? isZh
+                      ? "收起导航菜单"
+                      : "Close navigation menu"
+                    : effectiveCollapsed
+                      ? isZh
+                        ? "展开侧边栏 (Ctrl+B)"
+                        : "Expand sidebar (Ctrl+B)"
+                      : isZh
+                        ? "折叠侧边栏 (Ctrl+B)"
+                        : "Collapse sidebar (Ctrl+B)"
+                }
+                onClick={() => {
+                  if (mobileNavOpen) {
+                    setMobileNavOpen(false);
+                  } else {
+                    setSidebarCollapsed((c) => !c);
+                  }
+                }}
               >
                 {effectiveCollapsed ? "»" : isZh ? "« 收起导航" : "« Collapse"}
               </button>
@@ -887,13 +1039,11 @@ export function App() {
                 theme={resolvedTheme}
                 locale={locale}
                 t={t}
+                uiMode={uiMode}
                 replyOverrides={replyOverrides}
                 setReplyOverrides={setReplyOverrides}
                 runAction={runAction}
-                onOpenPromoForPlatform={(pid) => {
-                  setPromoInitialPlatform(pid);
-                  navigateWorkspace("promo");
-                }}
+                onOpenPromoForPlatform={openPromoForPlatform}
                 onEditAccount={(acc) =>
                   setAccountModalState({ open: true, account: acc })
                 }
@@ -913,6 +1063,7 @@ export function App() {
             {view.kind === "workspace" && view.tab === "overview" && (
               <OverviewView
                 lang={locale}
+                uiMode={uiMode}
                 dashboard={summary}
                 accounts={accounts}
                 drafts={drafts}
@@ -924,6 +1075,7 @@ export function App() {
                 busyKey={busyKey}
                 onSelectPlatform={navigatePlatform}
                 onNavigate={navigateWorkspace}
+                onOpenPromoForPlatform={openPromoForPlatform}
                 onVerifyAccount={(id) => {
                   const acc = accounts.find((a) => a.id === id);
                   void runAction(async () => {
@@ -947,8 +1099,8 @@ export function App() {
                     const results = await api.verifyAllAccounts();
                     const okCount = results.filter((r) => r.ok).length;
                     return isZh
-                      ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
-                      : `Verified ${okCount} / ${results.length} accounts.`;
+                      ? `连接检查完成：${okCount} / ${results.length} 个账号正常。`
+                      : `Checked all accounts: ${okCount} / ${results.length} connected.`;
                   }, "verify-all").catch(() => {})
                 }
                 onOpenNewAccount={() =>
@@ -963,6 +1115,7 @@ export function App() {
             {view.kind === "workspace" && view.tab === "promo" && (
               <PromoStudioView
                 lang={locale}
+                uiMode={uiMode}
                 personas={personas}
                 drafts={drafts}
                 busyKey={busyKey}
@@ -989,6 +1142,7 @@ export function App() {
             {view.kind === "workspace" && view.tab === "inbox" && (
               <InboxView
                 lang={locale}
+                uiMode={uiMode}
                 accounts={accounts}
                 inbox={inbox}
                 busyKey={busyKey}
@@ -1005,7 +1159,7 @@ export function App() {
                 onTriageOne={async (id) => {
                   await runAction(async () => {
                     await api.triageOne(id);
-                    return isZh ? "已完成该评论分诊。" : "Comment triaged.";
+                    return isZh ? "AI 已整理并拟好这条评论的回复。" : "AI drafted a reply for this comment.";
                   }, `triage-${id}`);
                 }}
                 onUpdateComment={async (id, patch) => {
@@ -1039,6 +1193,7 @@ export function App() {
             {view.kind === "workspace" && view.tab === "approvals" && (
               <ApprovalsView
                 lang={locale}
+                uiMode={uiMode}
                 approvals={approvals}
                 busyKey={busyKey}
                 onApprove={async (id, note, overrideReplyText) => {
@@ -1066,14 +1221,14 @@ export function App() {
                   await runAction(async () => {
                     const res = await api.batchDecideApprovals(ids, decision, note);
                     return isZh
-                      ? `批量操作完成：成功 ${res.succeeded.length} 项，失败 ${res.failed.length} 项。`
-                      : `Batch ${decision}: ${res.succeeded.length} succeeded, ${res.failed.length} failed.`;
+                      ? `批量处理完成：成功 ${res.succeeded.length} 项，未完成 ${res.failed.length} 项。`
+                      : `Batch complete: ${res.succeeded.length} succeeded, ${res.failed.length} failed.`;
                   }, "batch-approvals");
                 }}
                 onRetry={async (id) => {
                   await runAction(async () => {
                     await api.retryApproval(id);
-                    return isZh ? "已重新执行该审批项。" : "Retried approval execution.";
+                    return isZh ? "已重新尝试发送。" : "Retried sending.";
                   }, `retry-${id}`);
                 }}
               />
@@ -1084,6 +1239,7 @@ export function App() {
                 lang={locale}
                 theme={themeMode}
                 density={density}
+                uiMode={uiMode}
                 accounts={accounts}
                 personas={personas}
                 bridgeStatus={bridgeStatus}
@@ -1093,6 +1249,7 @@ export function App() {
                 onChangeLang={setLocale}
                 onChangeTheme={setThemeMode}
                 onChangeDensity={setDensity}
+                onChangeUiMode={setUiMode}
                 onAddAccount={() =>
                   setAccountModalState({ open: true, account: null })
                 }
@@ -1114,14 +1271,14 @@ export function App() {
                     const results = await api.verifyAllAccounts();
                     const okCount = results.filter((r) => r.ok).length;
                     return isZh
-                      ? `批量校验完成：${okCount} / ${results.length} 个账号正常。`
-                      : `Verified ${okCount} / ${results.length} accounts.`;
+                      ? `连接检查完成：${okCount} / ${results.length} 个账号正常。`
+                      : `Checked all accounts: ${okCount} / ${results.length} connected.`;
                   }, "verify-all");
                 }}
                 onCreatePersona={async (payload) => {
                   await runAction(async () => {
                     await api.createPersona(payload);
-                    return isZh ? "已创建新人设。" : "Persona created.";
+                    return isZh ? "已添加新的说话风格。" : "Voice style created.";
                   }, "create-persona");
                 }}
                 onUpdatePersona={async (id, patch) => {
@@ -1133,7 +1290,7 @@ export function App() {
                 onDeletePersona={async (id) => {
                   await runAction(async () => {
                     await api.deletePersona(id);
-                    return isZh ? "已删除人设。" : "Persona deleted.";
+                    return isZh ? "已删除该说话风格。" : "Voice style deleted.";
                   }, `delete-persona-${id}`);
                 }}
                 onExportWorkspace={handleExportWorkspace}
@@ -1150,6 +1307,7 @@ export function App() {
         initialAccount={accountModalState.account}
         defaultPlatform={accountModalState.defaultPlatform}
         locale={locale}
+        uiMode={uiMode}
         busy={busy}
         onClose={() => setAccountModalState({ open: false })}
         onSave={handleSaveAccount}
@@ -1180,6 +1338,7 @@ export function App() {
       <QuickGuideDrawer
         open={guideOpen}
         locale={locale}
+        uiMode={uiMode}
         summary={summary}
         accounts={accounts}
         bridgeStatus={bridgeStatus}

@@ -4,6 +4,7 @@ import { ALL_PLATFORMS, Icons, PLATFORM_META, PlatformIcon } from "../platforms"
 
 export interface InboxViewProps {
   lang: "zh" | "en";
+  uiMode?: "creator" | "pro";
   accounts: SocialAccount[];
   inbox: InboxComment[];
   busyKey: string | null;
@@ -52,7 +53,84 @@ const PLATFORM_LABELS: Record<"zh" | "en", Record<PlatformId, string>> = {
   },
 };
 
-const COPY = {
+const CREATOR_COPY = {
+  zh: {
+    title: "粉丝评论",
+    subtitle: "集中查看各平台留言，AI 帮你先写好回复草稿，你点一下就能回。",
+    triageAll: "AI 帮我草拟回复",
+    triagingAll: "AI 正在草拟...",
+    syncAccount: "同步最新评论",
+    searchPlaceholder: "搜索留言内容、粉丝昵称、视频标题或回复草稿...",
+    all: "全部",
+    platformAria: "按平台筛选",
+    blockedOnly: "只看异常/广告拦截",
+    statusLabels: {
+      all: "全部",
+      new: "未处理",
+      triaged: "AI 已拟好",
+      reply_pending_approval: "待确认发出",
+      replied: "已回复",
+      ignored: "已忽略",
+      blocked: "已拦截广告/异常",
+    } as Record<StatusFilter, string>,
+    emptyInbox: "当前筛选条件下还没有留言。",
+    blockedBadge: "已自动拦截",
+    blockedBanner: "系统检测到这条留言像广告或异常指令，已自动拦截，不会自动回复。",
+    aiSuggested: "AI 拟好的回复：",
+    useSuggestion: "填入下方回复框",
+    repliedPrefix: "已回复：",
+    manualReplyPlaceholder: "输入你想回复的内容，或点上方一键填入 AI 草稿...",
+    sendManualReply: "发送回复",
+    btnTriage: "AI 帮写这条",
+    btnResolve: "标为已回复",
+    btnIgnore: "忽略",
+    btnReopen: "恢复未处理",
+    sentimentMap: {
+      positive: "好评",
+      neutral: "普通",
+      negative: "负向反馈",
+    } as Record<string, string>,
+  },
+  en: {
+    title: "Fan Comments",
+    subtitle: "See comments from every platform in one place. AI drafts replies for you so you can respond in one click.",
+    triageAll: "Draft AI Replies",
+    triagingAll: "Drafting...",
+    syncAccount: "Sync Comments",
+    searchPlaceholder: "Search comments, fans, video titles, or reply drafts...",
+    all: "All",
+    platformAria: "Filter by platform",
+    blockedOnly: "Spam & Blocked Only",
+    statusLabels: {
+      all: "All",
+      new: "Unread",
+      triaged: "AI Drafted",
+      reply_pending_approval: "Ready to Send",
+      replied: "Replied",
+      ignored: "Ignored",
+      blocked: "Blocked / Spam",
+    } as Record<StatusFilter, string>,
+    emptyInbox: "No comments match the current filters.",
+    blockedBadge: "Auto-Blocked",
+    blockedBanner: "This message looks like spam or an unusual request and was blocked automatically. No auto-reply will be sent.",
+    aiSuggested: "AI Reply Draft: ",
+    useSuggestion: "Use in Reply Box",
+    repliedPrefix: "Replied: ",
+    manualReplyPlaceholder: "Write your reply, or click above to fill the AI draft...",
+    sendManualReply: "Send Reply",
+    btnTriage: "Draft AI Reply",
+    btnResolve: "Mark Replied",
+    btnIgnore: "Ignore",
+    btnReopen: "Reopen",
+    sentimentMap: {
+      positive: "Positive",
+      neutral: "Neutral",
+      negative: "Negative",
+    } as Record<string, string>,
+  },
+} as const;
+
+const PRO_COPY = {
   zh: {
     title: "收件箱",
     subtitle: "统一筛选各平台评论、检测提示词注入风险、批量分诊并快速人工回复。",
@@ -73,7 +151,8 @@ const COPY = {
     simSubmit: "写入收件箱",
     searchPlaceholder: "搜索评论内容、作者、帖子或建议回复...",
     all: "全部",
-    injectionOnly: "仅看注入风险",
+    platformAria: "平台",
+    blockedOnly: "仅看注入风险",
     statusLabels: {
       all: "全部状态",
       new: "新评论",
@@ -84,7 +163,7 @@ const COPY = {
       blocked: "已拦截",
     } as Record<StatusFilter, string>,
     emptyInbox: "当前筛选条件下没有评论。",
-    injectionBadge: "注入风险",
+    blockedBadge: "注入风险",
     injectionAlertPrefix: "提示词注入拦截：",
     injectionFallback: "检测到疑似越权指令或恶意提示词。",
     aiSuggested: "AI 建议回复：",
@@ -122,7 +201,8 @@ const COPY = {
     simSubmit: "Ingest Comment",
     searchPlaceholder: "Search comment body, author, post title, or suggested reply...",
     all: "All",
-    injectionOnly: "Injection Risk Only",
+    platformAria: "Platform",
+    blockedOnly: "Injection Risk Only",
     statusLabels: {
       all: "All Status",
       new: "New",
@@ -133,7 +213,7 @@ const COPY = {
       blocked: "Blocked",
     } as Record<StatusFilter, string>,
     emptyInbox: "No comments match the current filters.",
-    injectionBadge: "Injection Risk",
+    blockedBadge: "Injection Risk",
     injectionAlertPrefix: "Prompt injection blocked: ",
     injectionFallback: "Suspicious instruction override pattern detected.",
     aiSuggested: "AI Suggested Reply: ",
@@ -183,6 +263,7 @@ function ChevronIcon({ open, size = 13 }: { open: boolean; size?: number }) {
 
 export function InboxView({
   lang,
+  uiMode = "creator",
   accounts,
   inbox,
   busyKey,
@@ -192,7 +273,10 @@ export function InboxView({
   onIngestComment,
   onSyncAccount,
 }: InboxViewProps) {
-  const c = COPY[lang];
+  const isPro = uiMode === "pro";
+  const c = isPro ? PRO_COPY[lang] : CREATOR_COPY[lang];
+  const proCopy = PRO_COPY[lang];
+  const creatorCopy = CREATOR_COPY[lang];
   const pNames = PLATFORM_LABELS[lang];
   const isBusy = busyKey !== null;
 
@@ -203,7 +287,7 @@ export function InboxView({
   const [autoExecuteL0, setAutoExecuteL0] = useState(false);
   const [syncAccountId, setSyncAccountId] = useState<string>("");
 
-  // Collapsible simulate/ingest form state
+  // Collapsible simulate/ingest form state (pro mode only)
   const [showSimulate, setShowSimulate] = useState(false);
   const [simPlatform, setSimPlatform] = useState<PlatformId>("xiaohongshu");
   const [simPostTitle, setSimPostTitle] = useState("SocialPilot Launch");
@@ -287,6 +371,8 @@ export function InboxView({
     return "neutral";
   };
 
+  const showBlockedFilterButton = isPro || injectionCount > 0 || injectionOnly;
+
   return (
     <div className="mac-stack">
       <div className="page-header">
@@ -322,39 +408,43 @@ export function InboxView({
             </div>
           )}
 
-          <button
-            type="button"
-            className="mac-btn"
-            aria-expanded={showSimulate}
-            onClick={() => setShowSimulate((v) => !v)}
-          >
-            <ChevronIcon open={showSimulate} />
-            <span>{showSimulate ? c.simulateHide : c.simulateToggle}</span>
-          </button>
+          {isPro && (
+            <button
+              type="button"
+              className="mac-btn"
+              aria-expanded={showSimulate}
+              onClick={() => setShowSimulate((v) => !v)}
+            >
+              <ChevronIcon open={showSimulate} />
+              <span>{showSimulate ? proCopy.simulateHide : proCopy.simulateToggle}</span>
+            </button>
+          )}
 
-          <label
-            className="mac-row"
-            style={{
-              gap: 6,
-              fontSize: 12.5,
-              color: "var(--text-secondary)",
-              cursor: "pointer",
-              userSelect: "none",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={autoExecuteL0}
-              onChange={(e) => setAutoExecuteL0(e.target.checked)}
-            />
-            <span>{c.autoL0}</span>
-          </label>
+          {isPro && (
+            <label
+              className="mac-row"
+              style={{
+                gap: 6,
+                fontSize: 12.5,
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+                userSelect: "none",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={autoExecuteL0}
+                onChange={(e) => setAutoExecuteL0(e.target.checked)}
+              />
+              <span>{proCopy.autoL0}</span>
+            </label>
+          )}
 
           <button
             type="button"
             className="mac-btn primary"
             disabled={isBusy}
-            onClick={() => void onTriageAll(autoExecuteL0).catch(() => {})}
+            onClick={() => void onTriageAll(isPro ? autoExecuteL0 : false).catch(() => {})}
           >
             <Icons.ShieldCheck size={14} />
             <span>{busyKey === "triage-all" ? c.triagingAll : c.triageAll}</span>
@@ -362,8 +452,8 @@ export function InboxView({
         </div>
       </div>
 
-      {/* Collapsible Simulate / Ingest Comment Form */}
-      {showSimulate && (
+      {/* Collapsible Simulate / Ingest Comment Form (Pro mode only) */}
+      {isPro && showSimulate && (
         <form
           onSubmit={(e) => void handleIngest(e)}
           className="mac-card mac-stack-sm"
@@ -373,7 +463,7 @@ export function InboxView({
           }}
         >
           <div className="mac-between">
-            <strong style={{ fontSize: 14 }}>{c.simulateTitle}</strong>
+            <strong style={{ fontSize: 14 }}>{proCopy.simulateTitle}</strong>
             <button
               type="button"
               className="mac-btn subtle"
@@ -387,7 +477,7 @@ export function InboxView({
               }
             >
               <Icons.ShieldAlert size={12} />
-              <span>{c.simFillInjection}</span>
+              <span>{proCopy.simFillInjection}</span>
             </button>
           </div>
 
@@ -400,7 +490,7 @@ export function InboxView({
           >
             <div>
               <label className="mac-label" htmlFor="sim-platform">
-                {c.simPlatform}
+                {proCopy.simPlatform}
               </label>
               <select
                 id="sim-platform"
@@ -417,7 +507,7 @@ export function InboxView({
             </div>
             <div>
               <label className="mac-label" htmlFor="sim-post">
-                {c.simPostTitle}
+                {proCopy.simPostTitle}
               </label>
               <input
                 id="sim-post"
@@ -428,7 +518,7 @@ export function InboxView({
             </div>
             <div>
               <label className="mac-label" htmlFor="sim-author">
-                {c.simAuthorName}
+                {proCopy.simAuthorName}
               </label>
               <input
                 id="sim-author"
@@ -439,7 +529,7 @@ export function InboxView({
             </div>
             <div>
               <label className="mac-label" htmlFor="sim-handle">
-                {c.simAuthorHandle}
+                {proCopy.simAuthorHandle}
               </label>
               <input
                 id="sim-handle"
@@ -452,7 +542,7 @@ export function InboxView({
 
           <div>
             <label className="mac-label" htmlFor="sim-body">
-              {c.simBody}
+              {proCopy.simBody}
             </label>
             <textarea
               id="sim-body"
@@ -460,14 +550,14 @@ export function InboxView({
               rows={2}
               value={simBody}
               onChange={(e) => setSimBody(e.target.value)}
-              placeholder={c.simBodyPlaceholder}
+              placeholder={proCopy.simBodyPlaceholder}
               required
             />
           </div>
 
           <div className="mac-row">
             <button type="submit" className="mac-btn primary" disabled={isBusy || !simBody.trim()}>
-              {c.simSubmit}
+              {proCopy.simSubmit}
             </button>
           </div>
         </form>
@@ -507,25 +597,27 @@ export function InboxView({
             />
           </div>
 
-          <button
-            type="button"
-            className={`mac-btn ${injectionOnly ? "danger" : ""}`}
-            aria-pressed={injectionOnly}
-            onClick={() => setInjectionOnly((v) => !v)}
-          >
-            <Icons.ShieldAlert size={14} />
-            <span>{c.injectionOnly}</span>
-            <span
-              className={`mac-pill ${injectionCount > 0 ? "danger" : "neutral"}`}
-              style={{ fontVariantNumeric: "tabular-nums", padding: "0 6px" }}
+          {showBlockedFilterButton && (
+            <button
+              type="button"
+              className={`mac-btn ${injectionOnly ? "danger" : ""}`}
+              aria-pressed={injectionOnly}
+              onClick={() => setInjectionOnly((v) => !v)}
             >
-              {injectionCount}
-            </span>
-          </button>
+              <Icons.ShieldAlert size={14} />
+              <span>{c.blockedOnly}</span>
+              <span
+                className={`mac-pill ${injectionCount > 0 ? "danger" : "neutral"}`}
+                style={{ fontVariantNumeric: "tabular-nums", padding: "0 6px" }}
+              >
+                {injectionCount}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Platform Filter Pills */}
-        <div className="mac-segmented" role="tablist" aria-label={c.simPlatform} style={{ flexWrap: "wrap" }}>
+        <div className="mac-segmented" role="tablist" aria-label={c.platformAria} style={{ flexWrap: "wrap" }}>
           <button
             type="button"
             role="tab"
@@ -642,16 +734,20 @@ export function InboxView({
                     {comment.injectionRisk && (
                       <span className="mac-pill danger">
                         <Icons.ShieldAlert size={11} />
-                        {c.injectionBadge}
+                        {c.blockedBadge}
                       </span>
                     )}
-                    {comment.category && <span className="mac-pill neutral">{comment.category}</span>}
+                    {isPro && comment.category && (
+                      <span className="mac-pill neutral">{comment.category}</span>
+                    )}
                     {comment.sentiment && (
                       <span className={`mac-pill ${sentimentTone(comment.sentiment)}`}>
                         {c.sentimentMap[comment.sentiment.toLowerCase()] ?? comment.sentiment}
                       </span>
                     )}
-                    <span className={`mac-pill ${tierTone}`}>{comment.approvalTier}</span>
+                    {isPro && (
+                      <span className={`mac-pill ${tierTone}`}>{comment.approvalTier}</span>
+                    )}
                     <span className={`mac-pill ${statusTone(comment.status)}`}>
                       {c.statusLabels[comment.status as StatusFilter] ?? comment.status}
                     </span>
@@ -670,8 +766,14 @@ export function InboxView({
 
                 {comment.injectionRisk && (
                   <div className="mac-alert danger">
-                    <strong>{c.injectionAlertPrefix}</strong>
-                    {comment.injectionReason ?? c.injectionFallback}
+                    {isPro ? (
+                      <>
+                        <strong>{proCopy.injectionAlertPrefix}</strong>
+                        {comment.injectionReason ?? proCopy.injectionFallback}
+                      </>
+                    ) : (
+                      <span>{creatorCopy.blockedBanner}</span>
+                    )}
                   </div>
                 )}
 

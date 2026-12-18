@@ -4,6 +4,7 @@ import { ALL_PLATFORMS, Icons, PLATFORM_META, PlatformIcon } from "../platforms"
 
 export interface ApprovalsViewProps {
   lang: "zh" | "en";
+  uiMode?: "creator" | "pro";
   approvals: ApprovalItem[];
   busyKey: string | null;
   onApprove: (id: string, note?: string, overrideReplyText?: string) => Promise<void>;
@@ -14,7 +15,8 @@ export interface ApprovalsViewProps {
 
 type ApprovalStatusTab = "pending" | "executed" | "rejected" | "failed" | "all";
 
-const STATUS_TABS: ApprovalStatusTab[] = ["pending", "executed", "rejected", "failed", "all"];
+const PRO_STATUS_TABS: ApprovalStatusTab[] = ["pending", "executed", "rejected", "failed", "all"];
+const CREATOR_STATUS_TABS: ApprovalStatusTab[] = ["pending", "executed", "failed", "all"];
 
 const PLATFORM_LABELS: Record<"zh" | "en", Record<PlatformId, string>> = {
   zh: {
@@ -35,7 +37,72 @@ const PLATFORM_LABELS: Record<"zh" | "en", Record<PlatformId, string>> = {
   },
 };
 
-const COPY = {
+const CREATOR_COPY = {
+  zh: {
+    title: "待确认发布",
+    subtitle: "AI 写好的帖子和评论回复都会先停在这里，等你看过满意后再真正发出去，绝不会偷偷乱发。",
+    allPlatforms: "全部平台",
+    tabLabels: {
+      pending: "待你确认",
+      executed: "已发送",
+      rejected: "已取消",
+      failed: "发送失败",
+      all: "全部",
+    } as Record<ApprovalStatusTab, string>,
+    actionLabels: {
+      publish_post: "发布动态",
+      reply_comment: "回复评论",
+    } as Record<ApprovalItem["actionType"], string>,
+    selectAllPending: "全选当前待确认",
+    selectedCount: (n: number) => `已选 ${n} 项`,
+    batchApprove: "批量确认发送",
+    batchReject: "批量取消",
+    clearSelection: "清空选择",
+    emptyList: "当前没有需要确认的内容。",
+    overrideReplyLabel: "回复文案（发送前可直接修改）",
+    replyPreviewLabel: "回复内容：",
+    followUpLabel: "首评补充：",
+    originalCommentLabel: "粉丝原留言：",
+    decisionNotePrefix: "备注：",
+    executedAtPrefix: "发送于：",
+    btnApprove: "确认发送",
+    btnReject: "先不发",
+    btnRetry: "重新发送",
+  },
+  en: {
+    title: "Ready to Post",
+    subtitle: "AI-drafted posts and comment replies pause here first. Nothing goes live until you review and confirm.",
+    allPlatforms: "All Platforms",
+    tabLabels: {
+      pending: "Needs Review",
+      executed: "Sent",
+      rejected: "Cancelled",
+      failed: "Failed",
+      all: "All",
+    } as Record<ApprovalStatusTab, string>,
+    actionLabels: {
+      publish_post: "New Post",
+      reply_comment: "Comment Reply",
+    } as Record<ApprovalItem["actionType"], string>,
+    selectAllPending: "Select all pending",
+    selectedCount: (n: number) => `${n} selected`,
+    batchApprove: "Confirm & Send Selected",
+    batchReject: "Cancel Selected",
+    clearSelection: "Clear Selection",
+    emptyList: "Nothing waiting for review right now.",
+    overrideReplyLabel: "Reply Text (edit before sending)",
+    replyPreviewLabel: "Reply: ",
+    followUpLabel: "Follow-up comment: ",
+    originalCommentLabel: "Fan comment: ",
+    decisionNotePrefix: "Note: ",
+    executedAtPrefix: "Sent: ",
+    btnApprove: "Confirm & Send",
+    btnReject: "Skip for Now",
+    btnRetry: "Try Again",
+  },
+} as const;
+
+const PRO_COPY = {
   zh: {
     title: "审批队列",
     subtitle: "审核待发布帖子与评论回复，支持逐条编辑回复文案、批量审批与失败重试。",
@@ -61,6 +128,9 @@ const COPY = {
     showPayload: "展开请求载荷",
     hidePayload: "收起请求载荷",
     overrideReplyLabel: "回复文案（批准前可修改）",
+    replyPreviewLabel: "回复文案：",
+    followUpLabel: "首评补充：",
+    originalCommentLabel: "原评论：",
     noteLabel: "审批备注（可选）",
     notePlaceholder: "输入审批说明或驳回原因...",
     decisionNotePrefix: "审批备注：",
@@ -94,6 +164,9 @@ const COPY = {
     showPayload: "Show Payload",
     hidePayload: "Hide Payload",
     overrideReplyLabel: "Reply Text (editable before approval)",
+    replyPreviewLabel: "Reply: ",
+    followUpLabel: "Follow-up comment: ",
+    originalCommentLabel: "Original comment: ",
     noteLabel: "Decision Note (optional)",
     notePlaceholder: "Add approval note or rejection reason...",
     decisionNotePrefix: "Decision note: ",
@@ -103,6 +176,38 @@ const COPY = {
     btnRetry: "Retry",
   },
 } as const;
+
+interface ReadablePayload {
+  title: string | null;
+  body: string | null;
+  replyText: string | null;
+  followUpComment: string | null;
+  originalComment: string | null;
+  tags: string[];
+}
+
+function readStringField(obj: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function extractReadablePayload(payload: Record<string, unknown>): ReadablePayload {
+  const title = readStringField(payload, ["title", "postTitle", "externalPostTitle"]);
+  const body = readStringField(payload, ["body", "content", "text"]);
+  const replyText = readStringField(payload, ["replyText", "reply", "suggestedReply"]);
+  const followUpComment = readStringField(payload, ["followUpComment"]);
+  const originalComment = readStringField(payload, ["commentBody", "originalComment", "commentText"]);
+  const rawTags = payload.tags;
+  const tags = Array.isArray(rawTags)
+    ? rawTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+    : [];
+  return { title, body, replyText, followUpComment, originalComment, tags };
+}
 
 function ChevronIcon({ open, size = 12 }: { open: boolean; size?: number }) {
   return (
@@ -125,6 +230,7 @@ function ChevronIcon({ open, size = 12 }: { open: boolean; size?: number }) {
 
 export function ApprovalsView({
   lang,
+  uiMode = "creator",
   approvals,
   busyKey,
   onApprove,
@@ -132,7 +238,9 @@ export function ApprovalsView({
   onBatchDecide,
   onRetry,
 }: ApprovalsViewProps) {
-  const c = COPY[lang];
+  const isPro = uiMode === "pro";
+  const c = isPro ? PRO_COPY[lang] : CREATOR_COPY[lang];
+  const proCopy = PRO_COPY[lang];
   const pNames = PLATFORM_LABELS[lang];
   const isBusy = busyKey !== null;
 
@@ -143,6 +251,10 @@ export function ApprovalsView({
   const [expandedPayload, setExpandedPayload] = useState<Record<string, boolean>>({});
   const [replyOverrides, setReplyOverrides] = useState<Record<string, string>>({});
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+
+  const visibleTabs = isPro ? PRO_STATUS_TABS : CREATOR_STATUS_TABS;
+  const effectiveStatusTab: ApprovalStatusTab =
+    !isPro && statusTab === "rejected" ? "all" : statusTab;
 
   const sortedApprovals = useMemo(
     () =>
@@ -166,11 +278,11 @@ export function ApprovalsView({
   const filteredApprovals = useMemo(
     () =>
       sortedApprovals.filter((item) => {
-        if (statusTab !== "all" && item.status !== statusTab) return false;
+        if (effectiveStatusTab !== "all" && item.status !== effectiveStatusTab) return false;
         if (platformFilter !== "all" && item.platform !== platformFilter) return false;
         return true;
       }),
-    [sortedApprovals, statusTab, platformFilter]
+    [sortedApprovals, effectiveStatusTab, platformFilter]
   );
 
   const visiblePendingIds = useMemo(
@@ -209,7 +321,11 @@ export function ApprovalsView({
   const handleBatch = async (decision: "approve" | "reject") => {
     if (activeSelectedIds.length === 0) return;
     try {
-      await onBatchDecide(activeSelectedIds, decision, batchNote.trim() || undefined);
+      await onBatchDecide(
+        activeSelectedIds,
+        decision,
+        isPro ? batchNote.trim() || undefined : undefined
+      );
       setSelectedIds([]);
       setBatchNote("");
     } catch {
@@ -243,21 +359,37 @@ export function ApprovalsView({
       >
         <div className="mac-between">
           <div className="mac-segmented" role="tablist" aria-label={c.title} style={{ flexWrap: "wrap" }}>
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={statusTab === tab}
-                className={`seg-btn ${statusTab === tab ? "active" : ""}`}
-                onClick={() => setStatusTab(tab)}
-              >
-                <span>{c.tabLabels[tab]}</span>
-                <span className="seg-count" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  {counts[tab]}
-                </span>
-              </button>
-            ))}
+            {visibleTabs.map((tab) => {
+              const highlightFailed = !isPro && tab === "failed" && counts.failed > 0;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveStatusTab === tab}
+                  className={`seg-btn ${effectiveStatusTab === tab ? "active" : ""}`}
+                  style={
+                    highlightFailed && effectiveStatusTab !== tab
+                      ? { color: "var(--danger, #dc2626)" }
+                      : undefined
+                  }
+                  onClick={() => setStatusTab(tab)}
+                >
+                  <span>{c.tabLabels[tab]}</span>
+                  <span
+                    className="seg-count"
+                    style={{
+                      fontVariantNumeric: "tabular-nums",
+                      ...(highlightFailed
+                        ? { color: "var(--danger, #dc2626)", fontWeight: 600 }
+                        : {}),
+                    }}
+                  >
+                    {counts[tab]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {visiblePendingIds.length > 0 && (
@@ -326,14 +458,16 @@ export function ApprovalsView({
             <span className="mac-pill accent" style={{ fontVariantNumeric: "tabular-nums" }}>
               {c.selectedCount(activeSelectedIds.length)}
             </span>
-            <input
-              className="mac-input"
-              style={{ maxWidth: 320, height: 32 }}
-              value={batchNote}
-              onChange={(e) => setBatchNote(e.target.value)}
-              placeholder={c.batchNotePlaceholder}
-              aria-label={c.batchNotePlaceholder}
-            />
+            {isPro && (
+              <input
+                className="mac-input"
+                style={{ maxWidth: 320, height: 32 }}
+                value={batchNote}
+                onChange={(e) => setBatchNote(e.target.value)}
+                placeholder={proCopy.batchNotePlaceholder}
+                aria-label={proCopy.batchNotePlaceholder}
+              />
+            )}
           </div>
           <div className="mac-row" style={{ gap: 6 }}>
             <button
@@ -384,10 +518,16 @@ export function ApprovalsView({
             const isFailed = item.status === "failed";
             const isSelected = activeSelectedIds.includes(item.id);
             const isExpanded = Boolean(expandedPayload[item.id]);
-            const defaultReply =
-              typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "";
+            const readable = extractReadablePayload(item.payloadJson ?? {});
+            const defaultReply = readable.replyText ?? "";
             const overrideVal = replyOverrides[item.id] ?? defaultReply;
             const noteVal = decisionNotes[item.id] ?? "";
+
+            const hasPostPreview =
+              item.actionType === "publish_post" &&
+              Boolean(readable.title || readable.body || readable.tags.length > 0 || readable.followUpComment);
+            const hasReadOnlyReplyPreview =
+              item.actionType === "reply_comment" && !isPending && Boolean(readable.replyText);
 
             return (
               <article
@@ -424,7 +564,7 @@ export function ApprovalsView({
                     <span className="mac-pill neutral">
                       {c.actionLabels[item.actionType] ?? item.actionType}
                     </span>
-                    <span className="mac-pill warn">{item.tier}</span>
+                    {isPro && <span className="mac-pill warn">{item.tier}</span>}
                     <span className={`mac-pill ${statusTone(item.status)}`}>
                       {c.tabLabels[item.status as ApprovalStatusTab] ?? item.status}
                     </span>
@@ -437,24 +577,87 @@ export function ApprovalsView({
                     >
                       {new Date(item.createdAt).toLocaleString()}
                     </span>
-                    <button
-                      type="button"
-                      className="mac-btn subtle"
-                      style={{ height: 26, padding: "0 9px", fontSize: 11.5 }}
-                      aria-expanded={isExpanded}
-                      onClick={() =>
-                        setExpandedPayload((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                      }
-                    >
-                      <ChevronIcon open={isExpanded} />
-                      <span>{isExpanded ? c.hidePayload : c.showPayload}</span>
-                    </button>
+                    {isPro && (
+                      <button
+                        type="button"
+                        className="mac-btn subtle"
+                        style={{ height: 26, padding: "0 9px", fontSize: 11.5 }}
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setExpandedPayload((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                        }
+                      >
+                        <ChevronIcon open={isExpanded} />
+                        <span>{isExpanded ? proCopy.hidePayload : proCopy.showPayload}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div style={{ fontSize: 14, color: "var(--text-primary, var(--text))" }}>
-                  {item.summary}
-                </div>
+                {/* Human-readable content preview */}
+                {hasPostPreview ? (
+                  <div
+                    className="mac-stack-sm"
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      background: "var(--bg-subtle, rgba(128, 128, 128, 0.06))",
+                      border: "1px solid var(--border-subtle, var(--border))",
+                      gap: 6,
+                    }}
+                  >
+                    {readable.title && (
+                      <div style={{ fontSize: 14.5, fontWeight: 600, color: "var(--text-primary, var(--text))" }}>
+                        {readable.title}
+                      </div>
+                    )}
+                    {readable.body && (
+                      <div
+                        style={{
+                          fontSize: 13.5,
+                          lineHeight: 1.6,
+                          color: "var(--text-primary, var(--text))",
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
+                        {readable.body}
+                      </div>
+                    )}
+                    {readable.tags.length > 0 && (
+                      <div className="mac-row" style={{ gap: 5, flexWrap: "wrap", paddingTop: 2 }}>
+                        {readable.tags.map((tag, idx) => (
+                          <span key={`${item.id}-tag-${idx}`} className="mac-pill neutral">
+                            {tag.startsWith("#") ? tag : `#${tag}`}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {readable.followUpComment && (
+                      <div className="mac-muted" style={{ fontSize: 12.5, whiteSpace: "pre-wrap" }}>
+                        <strong>{c.followUpLabel}</strong>
+                        {readable.followUpComment}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 14, color: "var(--text-primary, var(--text))" }}>
+                    {item.summary}
+                  </div>
+                )}
+
+                {item.actionType === "reply_comment" && readable.originalComment && (
+                  <div className="mac-muted" style={{ fontSize: 12.5, whiteSpace: "pre-wrap" }}>
+                    <strong>{c.originalCommentLabel}</strong>
+                    {readable.originalComment}
+                  </div>
+                )}
+
+                {hasReadOnlyReplyPreview && (
+                  <div className="mac-callout" style={{ whiteSpace: "pre-wrap" }}>
+                    <strong>{c.replyPreviewLabel}</strong>
+                    <span>{readable.replyText}</span>
+                  </div>
+                )}
 
                 {item.warnings.length > 0 && (
                   <div className="mac-row" style={{ gap: 6 }}>
@@ -467,7 +670,7 @@ export function ApprovalsView({
                   </div>
                 )}
 
-                {isExpanded && (
+                {isPro && isExpanded && (
                   <pre className="mac-code">{JSON.stringify(item.payloadJson, null, 2)}</pre>
                 )}
 
@@ -496,20 +699,22 @@ export function ApprovalsView({
                       borderTop: "1px solid var(--border-subtle, var(--border))",
                     }}
                   >
-                    <div>
-                      <label className="mac-label" htmlFor={`note-${item.id}`}>
-                        {c.noteLabel}
-                      </label>
-                      <input
-                        id={`note-${item.id}`}
-                        className="mac-input"
-                        value={noteVal}
-                        onChange={(e) =>
-                          setDecisionNotes((prev) => ({ ...prev, [item.id]: e.target.value }))
-                        }
-                        placeholder={c.notePlaceholder}
-                      />
-                    </div>
+                    {isPro && (
+                      <div>
+                        <label className="mac-label" htmlFor={`note-${item.id}`}>
+                          {proCopy.noteLabel}
+                        </label>
+                        <input
+                          id={`note-${item.id}`}
+                          className="mac-input"
+                          value={noteVal}
+                          onChange={(e) =>
+                            setDecisionNotes((prev) => ({ ...prev, [item.id]: e.target.value }))
+                          }
+                          placeholder={proCopy.notePlaceholder}
+                        />
+                      </div>
+                    )}
                     <div className="mac-row" style={{ gap: 8 }}>
                       <button
                         type="button"
@@ -518,7 +723,7 @@ export function ApprovalsView({
                         onClick={() =>
                           void onApprove(
                             item.id,
-                            noteVal.trim() || undefined,
+                            isPro ? noteVal.trim() || undefined : undefined,
                             item.actionType === "reply_comment" ? overrideVal : undefined
                           ).catch(() => {})
                         }
@@ -531,7 +736,10 @@ export function ApprovalsView({
                         className="mac-btn danger"
                         disabled={isBusy}
                         onClick={() =>
-                          void onReject(item.id, noteVal.trim() || undefined).catch(() => {})
+                          void onReject(
+                            item.id,
+                            isPro ? noteVal.trim() || undefined : undefined
+                          ).catch(() => {})
                         }
                       >
                         <span>{c.btnReject}</span>
