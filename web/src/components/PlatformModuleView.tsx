@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   api,
   type ApprovalItem,
@@ -8,6 +8,7 @@ import {
   type PostDraft,
   type SocialAccount,
 } from "../api";
+import { type Locale, type Messages, translateStatus } from "../i18n";
 import { Icons, PLATFORM_META, PlatformIcon } from "../platforms";
 
 type ModuleSubTab = "drafts" | "approvals" | "inbox" | "audit";
@@ -21,6 +22,8 @@ interface PlatformModuleViewProps {
   audit: AuditLogEntry[];
   busy: boolean;
   theme: "light" | "dark";
+  locale: Locale;
+  t: Messages;
   replyOverrides: Record<string, string>;
   setReplyOverrides: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   runAction: (fn: () => Promise<string>) => Promise<void>;
@@ -36,16 +39,29 @@ export function PlatformModuleView({
   audit,
   busy,
   theme,
+  locale,
+  t,
   replyOverrides,
   setReplyOverrides,
   runAction,
   onOpenPromoForPlatform,
 }: PlatformModuleViewProps) {
   const meta = PLATFORM_META[platform];
+  const pText = t.platforms[platform];
   const [subTab, setSubTab] = useState<ModuleSubTab>("drafts");
   const [simText, setSimText] = useState(
-    `How do I connect ${meta.name} in SocialPilot?`
+    locale === "zh"
+      ? `请问在 SocialPilot 里怎么连接 ${pText.name}？`
+      : `How do I connect ${pText.name} in SocialPilot?`
   );
+
+  useEffect(() => {
+    setSimText(
+      locale === "zh"
+        ? `请问在 SocialPilot 里怎么连接 ${pText.name}？`
+        : `How do I connect ${pText.name} in SocialPilot?`
+    );
+  }, [platform, locale, pText.name]);
 
   const platformDrafts = drafts.filter((d) => d.platform === platform).slice().reverse();
   const platformApprovals = approvals.filter(
@@ -77,18 +93,18 @@ export function PlatformModuleView({
           </div>
           <div className="module-hero-meta">
             <div className="mac-row" style={{ gap: 8 }}>
-              <h2 className="module-title">{meta.name}</h2>
+              <h2 className="module-title">{pText.name}</h2>
               <span className={`mac-pill ${statusClass}`}>
                 <span className={`status-dot ${statusClass}`} />
-                {account?.status ?? "unconfigured"}
+                {translateStatus(t, account?.status)}
               </span>
               <span className="mac-pill neutral">
-                {meta.channelType === "official_api" ? "Official API" : "Browser Bridge"}
+                {meta.channelType === "official_api" ? t.officialApi : t.browserBridge}
               </span>
             </div>
             <div className="mac-muted" style={{ marginTop: 3 }}>
-              {account ? `${account.displayName} (${account.handle})` : "No account linked yet"} ·{" "}
-              {meta.ruleHint}
+              {account ? `${account.displayName} (${account.handle})` : t.noAccountLinked} ·{" "}
+              {pText.ruleHint}
             </div>
           </div>
         </div>
@@ -102,11 +118,11 @@ export function PlatformModuleView({
                 onClick={() =>
                   void runAction(async () => {
                     await api.verifyAccount(account.id);
-                    return `Verified connection for ${meta.name}.`;
+                    return t.noticeVerified(pText.name);
                   })
                 }
               >
-                Verify Auth
+                {t.btnVerifyAuth}
               </button>
               <button
                 className="mac-btn"
@@ -114,11 +130,11 @@ export function PlatformModuleView({
                 onClick={() =>
                   void runAction(async () => {
                     await api.syncComments(account.id);
-                    return `Synced comments for ${meta.name}.`;
+                    return t.noticeSynced(pText.name);
                   })
                 }
               >
-                Sync Comments
+                {t.btnSyncComments}
               </button>
             </>
           )}
@@ -127,7 +143,7 @@ export function PlatformModuleView({
             onClick={() => onOpenPromoForPlatform(platform)}
           >
             <Icons.Sparkles size={14} />
-            <span>Draft for {meta.shortName}</span>
+            <span>{t.btnDraftFor(pText.shortName)}</span>
           </button>
         </div>
       </section>
@@ -137,35 +153,35 @@ export function PlatformModuleView({
       {/* Module Quick Stats */}
       <div className="module-mini-stats">
         <div className="mini-stat">
-          <span className="mini-stat-label">Drafts</span>
+          <span className="mini-stat-label">{t.statDrafts}</span>
           <span className="mini-stat-val">{platformDrafts.length}</span>
         </div>
         <div className="mini-stat">
-          <span className="mini-stat-label">Pending Approvals</span>
+          <span className="mini-stat-label">{t.statPendingApprovals}</span>
           <span className="mini-stat-val" style={{ color: platformApprovals.length ? "var(--warn)" : undefined }}>
             {platformApprovals.length}
           </span>
         </div>
         <div className="mini-stat">
-          <span className="mini-stat-label">Inbox Comments</span>
+          <span className="mini-stat-label">{t.statInboxComments}</span>
           <span className="mini-stat-val">{platformInbox.length}</span>
         </div>
         <div className="mini-stat">
-          <span className="mini-stat-label">Audit Events</span>
+          <span className="mini-stat-label">{t.statAuditEvents}</span>
           <span className="mini-stat-val">{platformAudit.length}</span>
         </div>
       </div>
 
       {/* macOS Segmented Control for Module Sub-Views */}
       <div className="mac-between">
-        <div className="mac-segmented" role="tablist" aria-label={`${meta.name} module views`}>
+        <div className="mac-segmented" role="tablist" aria-label={pText.name}>
           <button
             role="tab"
             aria-selected={subTab === "drafts"}
             className={`seg-btn ${subTab === "drafts" ? "active" : ""}`}
             onClick={() => setSubTab("drafts")}
           >
-            Drafts <span className="seg-count">{platformDrafts.length}</span>
+            {t.subTabDrafts} <span className="seg-count">{platformDrafts.length}</span>
           </button>
           <button
             role="tab"
@@ -173,7 +189,7 @@ export function PlatformModuleView({
             className={`seg-btn ${subTab === "approvals" ? "active" : ""}`}
             onClick={() => setSubTab("approvals")}
           >
-            Approvals <span className="seg-count">{platformApprovals.length}</span>
+            {t.subTabApprovals} <span className="seg-count">{platformApprovals.length}</span>
           </button>
           <button
             role="tab"
@@ -181,7 +197,7 @@ export function PlatformModuleView({
             className={`seg-btn ${subTab === "inbox" ? "active" : ""}`}
             onClick={() => setSubTab("inbox")}
           >
-            Inbox <span className="seg-count">{platformInbox.length}</span>
+            {t.subTabInbox} <span className="seg-count">{platformInbox.length}</span>
           </button>
           <button
             role="tab"
@@ -189,7 +205,7 @@ export function PlatformModuleView({
             className={`seg-btn ${subTab === "audit" ? "active" : ""}`}
             onClick={() => setSubTab("audit")}
           >
-            Audit <span className="seg-count">{platformAudit.length}</span>
+            {t.subTabAudit} <span className="seg-count">{platformAudit.length}</span>
           </button>
         </div>
       </div>
@@ -198,7 +214,7 @@ export function PlatformModuleView({
       {subTab === "drafts" && (
         platformDrafts.length === 0 ? (
           <div className="mac-card mac-empty">
-            No drafts for {meta.name} yet. Click <strong>Draft for {meta.shortName}</strong> to adapt a release or post.
+            {t.emptyPlatformDrafts(pText.name, pText.shortName)}
           </div>
         ) : (
           <div className="mac-grid-2">
@@ -211,18 +227,19 @@ export function PlatformModuleView({
                       d.status === "published" || d.status === "draft_pushed" ? "ok" : "warn"
                     }`}
                   >
-                    {d.status}
+                    {translateStatus(t, d.status)}
                   </span>
                 </div>
                 {d.title && (
                   <div className="draft-title">
-                    {d.title} <span className="mac-muted">({d.title.length} chars)</span>
+                    {d.title} <span className="mac-muted">({t.charsUnit(d.title.length)})</span>
                   </div>
                 )}
                 <div className="draft-body">{d.body}</div>
                 {d.followUpComment && (
                   <div className="mac-callout">
-                    <strong>Follow-up reply:</strong> {d.followUpComment}
+                    <strong>{t.followUpReply}</strong>
+                    {d.followUpComment}
                   </div>
                 )}
                 {d.warnings.length > 0 && (
@@ -237,20 +254,19 @@ export function PlatformModuleView({
       {/* Sub-tab: Approvals */}
       {subTab === "approvals" && (
         platformApprovals.length === 0 ? (
-          <div className="mac-card mac-empty">
-            No pending approvals for {meta.name}. Everything is clear.
-          </div>
+          <div className="mac-card mac-empty">{t.emptyPlatformApprovals(pText.name)}</div>
         ) : (
           <div className="mac-stack-sm">
             {platformApprovals.map((item) => {
               const defaultReply =
                 typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "";
               const overrideVal = replyOverrides[item.id] ?? defaultReply;
+              const actionLabel = t.actionTypeMap[item.actionType] ?? item.actionType;
               return (
                 <article key={item.id} className="mac-card mac-stack-sm">
                   <div className="mac-between">
                     <div className="mac-row">
-                      <span className="mac-pill neutral">{item.actionType}</span>
+                      <span className="mac-pill neutral">{actionLabel}</span>
                       <span className="mac-pill warn">{item.tier}</span>
                     </div>
                     <span className="mac-muted" style={{ fontSize: 12 }}>
@@ -260,7 +276,7 @@ export function PlatformModuleView({
                   <div style={{ fontSize: 14 }}>{item.summary}</div>
                   {item.actionType === "reply_comment" && (
                     <div>
-                      <label className="mac-label">Editable Reply Text</label>
+                      <label className="mac-label">{t.editableReplyLabel}</label>
                       <textarea
                         className="mac-input"
                         rows={2}
@@ -285,12 +301,12 @@ export function PlatformModuleView({
                             `Approved in ${meta.name} module`,
                             item.actionType === "reply_comment" ? overrideVal : undefined
                           );
-                          return `Executed ${item.actionType} on ${meta.name}.`;
+                          return t.noticeExecuted(actionLabel, pText.name);
                         })
                       }
                     >
                       <Icons.Check size={14} />
-                      <span>Approve &amp; Execute</span>
+                      <span>{t.btnApproveExecute}</span>
                     </button>
                     <button
                       className="mac-btn danger"
@@ -298,11 +314,11 @@ export function PlatformModuleView({
                       onClick={() =>
                         void runAction(async () => {
                           await api.rejectAction(item.id, `Rejected in ${meta.name} module`);
-                          return `Rejected ${item.id}.`;
+                          return t.noticeRejected(item.id);
                         })
                       }
                     >
-                      Reject
+                      {t.btnReject}
                     </button>
                   </div>
                 </article>
@@ -317,7 +333,7 @@ export function PlatformModuleView({
         <div className="mac-stack-sm">
           <div className="mac-card mac-stack-sm">
             <div className="mac-label" style={{ marginBottom: 0 }}>
-              Simulate {meta.name} Comment (Test Guardrail &amp; Triage)
+              {t.simulatePlatformCommentTitle(pText.name)}
             </div>
             <div className="mac-row">
               <input
@@ -325,7 +341,7 @@ export function PlatformModuleView({
                 style={{ flex: 1 }}
                 value={simText}
                 onChange={(e) => setSimText(e.target.value)}
-                placeholder={`Simulate incoming ${meta.name} comment...`}
+                placeholder={t.simulatePlatformPlaceholder(pText.name)}
               />
               <button
                 className="mac-btn primary"
@@ -343,17 +359,17 @@ export function PlatformModuleView({
                       body: simText,
                     });
                     await api.triageOne(c.id);
-                    return `Ingested & triaged test comment on ${meta.name}.`;
+                    return t.noticeIngestedOne(pText.name);
                   })
                 }
               >
-                Ingest &amp; Triage
+                {t.btnIngestTriage}
               </button>
             </div>
           </div>
 
           {platformInbox.length === 0 ? (
-            <div className="mac-card mac-empty">No comments synced for {meta.name} yet.</div>
+            <div className="mac-card mac-empty">{t.emptyPlatformInbox(pText.name)}</div>
           ) : (
             platformInbox.map((c) => (
               <article key={c.id} className="mac-card mac-stack-sm">
@@ -375,23 +391,26 @@ export function PlatformModuleView({
                     >
                       {c.approvalTier}
                     </span>
-                    <span className="mac-pill neutral">{c.status}</span>
+                    <span className="mac-pill neutral">{translateStatus(t, c.status)}</span>
                   </div>
                 </div>
                 <div style={{ fontSize: 14 }}>{c.body}</div>
                 {c.injectionRisk && (
                   <div className="mac-alert danger">
-                    Prompt Injection Blocked: {c.injectionReason ?? "Suspicious instruction pattern"}
+                    {t.injectionBlockedPrefix}
+                    {c.injectionReason ?? t.injectionFallbackReason}
                   </div>
                 )}
                 {c.suggestedReply && (
                   <div className="mac-callout">
-                    <strong>AI Suggested Reply:</strong> {c.suggestedReply}
+                    <strong>{t.aiSuggestedReply}</strong>
+                    {c.suggestedReply}
                   </div>
                 )}
                 {c.repliedText && (
                   <div className="mac-pill ok" style={{ alignSelf: "flex-start" }}>
-                    Replied: {c.repliedText}
+                    {t.repliedPrefix}
+                    {c.repliedText}
                   </div>
                 )}
               </article>
@@ -404,16 +423,20 @@ export function PlatformModuleView({
       {subTab === "audit" && (
         <div className="mac-card mac-stack-sm">
           {platformAudit.length === 0 ? (
-            <div className="mac-empty" style={{ padding: 12 }}>No audit logs for {meta.name} yet.</div>
+            <div className="mac-empty" style={{ padding: 12 }}>
+              {t.emptyPlatformAudit(pText.name)}
+            </div>
           ) : (
             platformAudit.map((entry) => (
               <div key={entry.id} className="audit-row">
                 <div className="mac-row">
                   <span className={`mac-pill ${entry.status === "ok" ? "ok" : "danger"}`}>
-                    {entry.status}
+                    {translateStatus(t, entry.status)}
                   </span>
                   <strong style={{ fontSize: 13 }}>{entry.action}</strong>
-                  <span className="mac-muted" style={{ fontSize: 12 }}>by {entry.actor}</span>
+                  <span className="mac-muted" style={{ fontSize: 12 }}>
+                    {t.byActor(entry.actor)}
+                  </span>
                 </div>
                 <span className="mac-muted" style={{ fontSize: 12 }}>
                   {new Date(entry.createdAt).toLocaleTimeString()}

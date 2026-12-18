@@ -11,6 +11,7 @@ import {
   type SocialAccount,
 } from "./api";
 import { PlatformModuleView } from "./components/PlatformModuleView";
+import { type Locale, MESSAGES, translateStatus } from "./i18n";
 import { ALL_PLATFORMS, Icons, PLATFORM_META, PlatformIcon } from "./platforms";
 
 type WorkspaceTab = "overview" | "promo" | "inbox" | "approvals" | "settings";
@@ -32,8 +33,21 @@ function getInitialTheme(): "light" | "dark" {
   return "light";
 }
 
+function getInitialLocale(): Locale {
+  try {
+    const saved = localStorage.getItem("social-pilot-locale");
+    if (saved === "zh" || saved === "en") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "zh";
+}
+
 export function App() {
   const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
+  const [locale, setLocale] = useState<Locale>(getInitialLocale);
+  const t = MESSAGES[locale];
+
   const [view, setView] = useState<ActiveView>({ kind: "workspace", tab: "overview" });
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
@@ -51,13 +65,13 @@ export function App() {
   const [approvalFilter, setApprovalFilter] = useState<PlatformId | "all">("all");
 
   // Promo form state
-  const [promoTitle, setPromoTitle] = useState("SocialPilot v0.1 — Local-First AI Social Control Plane");
+  const [promoTitle, setPromoTitle] = useState(() => MESSAGES[getInitialLocale()].defaultPromoTitle);
   const [promoSummary, setPromoSummary] = useState(
-    "Manage X, Bluesky, Xiaohongshu, Zhihu, Bilibili, and WeChat MP from one local SQLite hub with MCP and prompt-injection guardrails."
+    () => MESSAGES[getInitialLocale()].defaultPromoSummary
   );
   const [promoUrl, setPromoUrl] = useState("https://github.com/Leonhart999/social-pilot");
   const [promoHighlights, setPromoHighlights] = useState(
-    "Dual-channel Official OAuth + Chrome Extension Bridge\nBuilt-in L0/L1/L2 Human-in-the-Loop Approval Queue\nUnified MCP Server for Claude Code and OpenClaw"
+    () => MESSAGES[getInitialLocale()].defaultPromoHighlights
   );
   const [selectedPlatforms, setSelectedPlatforms] = useState<PlatformId[]>([
     "x",
@@ -68,7 +82,7 @@ export function App() {
 
   // Comment simulation state
   const [simCommentText, setSimCommentText] = useState(
-    "Does this work with Xiaohongshu without Docker or server IPs?"
+    () => MESSAGES[getInitialLocale()].defaultSimComment
   );
   const [simPlatform, setSimPlatform] = useState<PlatformId>("xiaohongshu");
   const [replyOverrides, setReplyOverrides] = useState<Record<string, string>>({});
@@ -81,6 +95,15 @@ export function App() {
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    try {
+      localStorage.setItem("social-pilot-locale", locale);
+    } catch {
+      // ignore storage errors
+    }
+  }, [locale]);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -188,7 +211,7 @@ export function App() {
       setCopiedMcp(true);
       setTimeout(() => setCopiedMcp(false), 1800);
     } catch {
-      setNotice({ text: "Copy failed — select and copy the JSON snippet manually.", isError: true });
+      setNotice({ text: t.copyFailed, isError: true });
     }
   };
 
@@ -204,20 +227,21 @@ export function App() {
             <Icons.Grid size={15} />
           </span>
           <span className="app-title">SocialPilot</span>
-          <span className="app-version">v0.1</span>
+          <span className="app-version">{t.appVersion}</span>
         </div>
 
         {/* CC Switch-inspired Segmented Platform Switcher */}
-        <nav className="cc-switcher" aria-label="Platform module switcher">
+        <nav className="cc-switcher" aria-label={t.sidebarPlatforms}>
           <button
             className={`cc-switch-pill ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
             onClick={() => setView({ kind: "workspace", tab: "overview" })}
           >
             <Icons.Grid size={13} />
-            <span>All</span>
+            <span>{t.all}</span>
           </button>
           {ALL_PLATFORMS.map((pid) => {
             const meta = PLATFORM_META[pid];
+            const pText = t.platforms[pid];
             const acc = accountByPlatform.get(pid);
             const active = view.kind === "platform" && view.platform === pid;
             return (
@@ -225,7 +249,7 @@ export function App() {
                 key={pid}
                 className={`cc-switch-pill ${active ? "active" : ""}`}
                 onClick={() => setView({ kind: "platform", platform: pid })}
-                title={meta.name}
+                title={pText.name}
               >
                 <span
                   style={{
@@ -235,7 +259,7 @@ export function App() {
                 >
                   <PlatformIcon platform={pid} size={13} />
                 </span>
-                <span>{meta.shortName}</span>
+                <span>{pText.shortName}</span>
                 <span className={`status-dot ${getStatusClass(acc?.status)}`} />
               </button>
             );
@@ -245,15 +269,26 @@ export function App() {
         <div className="toolbar-actions">
           <span
             className={`mac-pill ${(summary?.bridgeConnectedClients ?? 0) > 0 ? "ok" : "neutral"}`}
-            title="Connected Chrome/Edge Bridge Extensions"
+            title={t.browserBridge}
           >
             <Icons.Plug size={12} />
-            <span>Bridge: {summary?.bridgeConnectedClients ?? 0}</span>
+            <span>
+              {t.bridgeLabel}: {summary?.bridgeConnectedClients ?? 0}
+            </span>
           </span>
           <button
+            className="mac-btn subtle"
+            style={{ height: 28, padding: "0 9px", fontSize: 12 }}
+            aria-label={locale === "zh" ? "Switch to English" : "切换为中文"}
+            title={locale === "zh" ? "Switch to English" : "切换为中文"}
+            onClick={() => setLocale((l) => (l === "zh" ? "en" : "zh"))}
+          >
+            {locale === "zh" ? "中 / EN" : "EN / 中"}
+          </button>
+          <button
             className="icon-btn"
-            aria-label="Refresh data"
-            title="Refresh"
+            aria-label={t.refresh}
+            title={t.refresh}
             disabled={busy}
             onClick={() => void refreshAll()}
           >
@@ -261,16 +296,16 @@ export function App() {
           </button>
           <button
             className="icon-btn"
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            title={theme === "dark" ? "Light Mode" : "Dark Mode"}
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            aria-label={theme === "dark" ? t.switchToLight : t.switchToDark}
+            title={theme === "dark" ? t.switchToLight : t.switchToDark}
+            onClick={() => setTheme((cur) => (cur === "dark" ? "light" : "dark"))}
           >
             {theme === "dark" ? <Icons.Sun size={16} /> : <Icons.Moon size={16} />}
           </button>
           <button
             className={`icon-btn ${view.kind === "workspace" && view.tab === "settings" ? "active" : ""}`}
-            aria-label="Persona and MCP settings"
-            title="Persona & MCP"
+            aria-label={t.settingsTitle}
+            title={t.settingsTitle}
             onClick={() => setView({ kind: "workspace", tab: "settings" })}
           >
             <Icons.Sliders size={16} />
@@ -282,14 +317,14 @@ export function App() {
         {/* Left macOS Translucent Sidebar */}
         <aside className="mac-sidebar">
           <div className="sidebar-group">
-            <div className="sidebar-heading">Workspace</div>
+            <div className="sidebar-heading">{t.sidebarWorkspace}</div>
             <button
               className={`sidebar-item ${view.kind === "workspace" && view.tab === "overview" ? "active" : ""}`}
               onClick={() => setView({ kind: "workspace", tab: "overview" })}
             >
               <span className="sidebar-item-left">
                 <Icons.Grid size={15} />
-                <span>Overview</span>
+                <span>{t.navOverview}</span>
               </span>
               <span className="sidebar-count">{accounts.length}</span>
             </button>
@@ -299,7 +334,7 @@ export function App() {
             >
               <span className="sidebar-item-left">
                 <Icons.Sparkles size={15} />
-                <span>Work-to-Promo</span>
+                <span>{t.navPromo}</span>
               </span>
               <span className="sidebar-count">{drafts.length}</span>
             </button>
@@ -309,7 +344,7 @@ export function App() {
             >
               <span className="sidebar-item-left">
                 <Icons.ShieldCheck size={15} />
-                <span>Approval Queue</span>
+                <span>{t.navApprovals}</span>
               </span>
               <span className={`sidebar-count ${pendingApprovals.length ? "warn" : ""}`}>
                 {pendingApprovals.length}
@@ -321,7 +356,7 @@ export function App() {
             >
               <span className="sidebar-item-left">
                 <Icons.Inbox size={15} />
-                <span>Unified Inbox</span>
+                <span>{t.navInbox}</span>
               </span>
               <span className="sidebar-count">{inbox.length}</span>
             </button>
@@ -331,15 +366,16 @@ export function App() {
             >
               <span className="sidebar-item-left">
                 <Icons.Sliders size={15} />
-                <span>Persona &amp; MCP</span>
+                <span>{t.navSettings}</span>
               </span>
             </button>
           </div>
 
           <div className="sidebar-group">
-            <div className="sidebar-heading">Platform Modules</div>
+            <div className="sidebar-heading">{t.sidebarPlatforms}</div>
             {ALL_PLATFORMS.map((pid) => {
               const meta = PLATFORM_META[pid];
+              const pText = t.platforms[pid];
               const acc = accountByPlatform.get(pid);
               const pendingCount = pendingApprovals.filter((a) => a.platform === pid).length;
               const isSelected = view.kind === "platform" && view.platform === pid;
@@ -358,7 +394,7 @@ export function App() {
                     >
                       <PlatformIcon platform={pid} size={15} />
                     </span>
-                    <span>{meta.name}</span>
+                    <span>{pText.name}</span>
                   </span>
                   <span className="mac-row" style={{ gap: 6 }}>
                     {pendingCount > 0 && <span className="sidebar-count warn">{pendingCount}</span>}
@@ -371,11 +407,11 @@ export function App() {
 
           <div className="sidebar-footer">
             <div className="sidebar-footer-row">
-              <span>AI Engine</span>
-              <strong>{summary?.llmMode ?? "..."}</strong>
+              <span>{t.aiEngine}</span>
+              <strong>{summary ? translateStatus(t, summary.llmMode) : "..."}</strong>
             </div>
             <div className="sidebar-footer-row">
-              <span>Blocked Threats</span>
+              <span>{t.blockedThreats}</span>
               <strong style={{ color: (summary?.blockedThreats ?? 0) > 0 ? "var(--danger)" : undefined }}>
                 {summary?.blockedThreats ?? 0}
               </strong>
@@ -394,7 +430,7 @@ export function App() {
                   style={{ height: 24, padding: "0 8px", fontSize: 11 }}
                   onClick={() => setNotice(null)}
                 >
-                  Dismiss
+                  {t.dismiss}
                 </button>
               </div>
             )}
@@ -410,6 +446,8 @@ export function App() {
                 audit={audit}
                 busy={busy}
                 theme={theme}
+                locale={locale}
+                t={t}
                 replyOverrides={replyOverrides}
                 setReplyOverrides={setReplyOverrides}
                 runAction={runAction}
@@ -422,10 +460,8 @@ export function App() {
               <div className="mac-stack">
                 <div className="page-header">
                   <div>
-                    <h1 className="page-title">Platform Modules</h1>
-                    <p className="page-subtitle">
-                      Switch into any social platform module or run cross-platform workflows.
-                    </p>
+                    <h1 className="page-title">{t.overviewTitle}</h1>
+                    <p className="page-subtitle">{t.overviewSubtitle}</p>
                   </div>
                   <div className="mac-row">
                     <button
@@ -434,32 +470,32 @@ export function App() {
                       onClick={() =>
                         void runAction(async () => {
                           const res = await api.triageAll(false);
-                          return `Triaged ${res.processed} comments: ${res.approvalsCreated} queued, ${res.blocked} blocked.`;
+                          return t.noticeTriagedAll(res.processed, res.approvalsCreated, res.blocked);
                         })
                       }
                     >
                       <Icons.ShieldCheck size={14} />
-                      <span>Triage Inbox</span>
+                      <span>{t.triageInboxBtn}</span>
                     </button>
                     <button
                       className="mac-btn primary"
                       onClick={() => setView({ kind: "workspace", tab: "promo" })}
                     >
                       <Icons.Sparkles size={14} />
-                      <span>New Promo Draft</span>
+                      <span>{t.newPromoBtn}</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="kpi-strip">
                   <div className="kpi-tile">
-                    <span className="kpi-tile-label">Connected Modules</span>
+                    <span className="kpi-tile-label">{t.kpiConnected}</span>
                     <span className="kpi-tile-value">
                       {summary?.accountsConnected ?? 0} / {summary?.accountsTotal ?? ALL_PLATFORMS.length}
                     </span>
                   </div>
                   <div className="kpi-tile">
-                    <span className="kpi-tile-label">Pending Approvals</span>
+                    <span className="kpi-tile-label">{t.kpiPending}</span>
                     <span
                       className="kpi-tile-value"
                       style={{ color: (summary?.pendingApprovals ?? 0) > 0 ? "var(--warn)" : undefined }}
@@ -468,11 +504,11 @@ export function App() {
                     </span>
                   </div>
                   <div className="kpi-tile">
-                    <span className="kpi-tile-label">Published / Pushed</span>
+                    <span className="kpi-tile-label">{t.kpiPublished}</span>
                     <span className="kpi-tile-value">{summary?.draftsPublished ?? 0}</span>
                   </div>
                   <div className="kpi-tile">
-                    <span className="kpi-tile-label">Blocked Injections</span>
+                    <span className="kpi-tile-label">{t.kpiBlocked}</span>
                     <span
                       className="kpi-tile-value"
                       style={{ color: (summary?.blockedThreats ?? 0) > 0 ? "var(--danger)" : undefined }}
@@ -485,6 +521,7 @@ export function App() {
                 <div className="platform-grid">
                   {ALL_PLATFORMS.map((pid) => {
                     const meta = PLATFORM_META[pid];
+                    const pText = t.platforms[pid];
                     const acc = accountByPlatform.get(pid);
                     const pDrafts = drafts.filter((d) => d.platform === pid).length;
                     const pInbox = inbox.filter((c) => c.platform === pid).length;
@@ -508,37 +545,37 @@ export function App() {
                               <PlatformIcon platform={pid} size={18} />
                             </div>
                             <div>
-                              <div className="platform-card-title">{meta.name}</div>
+                              <div className="platform-card-title">{pText.name}</div>
                               <div className="platform-card-sub">
-                                {acc ? `${acc.displayName} · ${acc.handle}` : "Not configured"}
+                                {acc ? `${acc.displayName} · ${acc.handle}` : t.notConfigured}
                               </div>
                             </div>
                           </div>
                           <span className={`mac-pill ${statusCls}`}>
                             <span className={`status-dot ${statusCls}`} />
-                            {acc?.status ?? "offline"}
+                            {translateStatus(t, acc?.status ?? "offline")}
                           </span>
                         </div>
 
                         <div className="mac-row" style={{ gap: 6 }}>
                           <span className={`mac-pill ${meta.channelType === "official_api" ? "accent" : "neutral"}`}>
-                            {meta.channelType === "official_api" ? "Official API" : "Browser Bridge"}
+                            {meta.channelType === "official_api" ? t.officialApi : t.browserBridge}
                           </span>
                         </div>
 
-                        <div className="platform-rule-line">{meta.ruleHint}</div>
+                        <div className="platform-rule-line">{pText.ruleHint}</div>
 
                         <div className="platform-card-metrics">
                           <div className="metric-chip">
-                            <span>Drafts</span>
+                            <span>{t.metricDrafts}</span>
                             <strong>{pDrafts}</strong>
                           </div>
                           <div className="metric-chip">
-                            <span>Inbox</span>
+                            <span>{t.metricInbox}</span>
                             <strong>{pInbox}</strong>
                           </div>
                           <div className="metric-chip">
-                            <span>Pending</span>
+                            <span>{t.metricPending}</span>
                             <strong style={{ color: pPending ? "var(--warn)" : undefined }}>
                               {pPending}
                             </strong>
@@ -557,11 +594,11 @@ export function App() {
                                   onClick={() =>
                                     void runAction(async () => {
                                       await api.verifyAccount(acc.id);
-                                      return `Verified auth status for ${meta.name}.`;
+                                      return t.noticeVerified(pText.name);
                                     })
                                   }
                                 >
-                                  Verify
+                                  {t.btnVerify}
                                 </button>
                                 <button
                                   className="mac-btn subtle"
@@ -569,11 +606,11 @@ export function App() {
                                   onClick={() =>
                                     void runAction(async () => {
                                       await api.syncComments(acc.id);
-                                      return `Synced comments for ${meta.name}.`;
+                                      return t.noticeSynced(pText.name);
                                     })
                                   }
                                 >
-                                  Sync
+                                  {t.btnSync}
                                 </button>
                               </>
                             )}
@@ -582,7 +619,7 @@ export function App() {
                             className="mac-btn primary"
                             onClick={() => setView({ kind: "platform", platform: pid })}
                           >
-                            <span>Open</span>
+                            <span>{t.btnOpen}</span>
                             <Icons.ArrowRight size={13} />
                           </button>
                         </div>
@@ -598,16 +635,14 @@ export function App() {
               <div className="mac-stack">
                 <div className="page-header">
                   <div>
-                    <h1 className="page-title">Work-to-Promo Studio</h1>
-                    <p className="page-subtitle">
-                      Adapt one project release or article into platform-native drafts with automatic compliance rules.
-                    </p>
+                    <h1 className="page-title">{t.promoTitle}</h1>
+                    <p className="page-subtitle">{t.promoSubtitle}</p>
                   </div>
                 </div>
 
                 <div className="mac-card mac-stack-sm">
                   <div>
-                    <label className="mac-label">Project / Release Title</label>
+                    <label className="mac-label">{t.labelProjectTitle}</label>
                     <input
                       className="mac-input"
                       value={promoTitle}
@@ -615,7 +650,7 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="mac-label">Core Summary</label>
+                    <label className="mac-label">{t.labelCoreSummary}</label>
                     <textarea
                       className="mac-input"
                       rows={3}
@@ -624,9 +659,7 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="mac-label">
-                      Project URL (auto-moved to follow-up reply on X to avoid link surcharge)
-                    </label>
+                    <label className="mac-label">{t.labelProjectUrl}</label>
                     <input
                       className="mac-input"
                       value={promoUrl}
@@ -634,7 +667,7 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="mac-label">Highlights (one per line)</label>
+                    <label className="mac-label">{t.labelHighlights}</label>
                     <textarea
                       className="mac-input"
                       rows={3}
@@ -643,10 +676,10 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="mac-label">Target Platform Modules</label>
+                    <label className="mac-label">{t.labelTargetPlatforms}</label>
                     <div className="mac-row">
                       {ALL_PLATFORMS.map((p) => {
-                        const meta = PLATFORM_META[p];
+                        const pText = t.platforms[p];
                         const active = selectedPlatforms.includes(p);
                         return (
                           <button
@@ -656,7 +689,7 @@ export function App() {
                             onClick={() => togglePromoPlatform(p)}
                           >
                             <PlatformIcon platform={p} size={13} />
-                            <span>{meta.name}</span>
+                            <span>{pText.name}</span>
                           </button>
                         );
                       })}
@@ -678,12 +711,16 @@ export function App() {
                               .filter(Boolean),
                             targetPlatforms: selectedPlatforms,
                           });
-                          return `Generated ${res.drafts.length} platform-native drafts (${res.model}) and queued ${res.approvals.length} for L1 approval.`;
+                          return t.noticeGeneratedDrafts(
+                            res.drafts.length,
+                            res.model,
+                            res.approvals.length
+                          );
                         })
                       }
                     >
                       <Icons.Sparkles size={14} />
-                      <span>Generate Platform-Native Drafts</span>
+                      <span>{t.btnGenerateDrafts}</span>
                     </button>
                   </div>
                 </div>
@@ -694,6 +731,7 @@ export function App() {
                     .reverse()
                     .map((d) => {
                       const meta = PLATFORM_META[d.platform];
+                      const pText = t.platforms[d.platform];
                       return (
                         <article key={d.id} className="mac-card mac-stack-sm">
                           <div className="mac-between">
@@ -706,7 +744,7 @@ export function App() {
                               >
                                 <PlatformIcon platform={d.platform} size={15} />
                               </span>
-                              <strong>{meta.name}</strong>
+                              <strong>{pText.name}</strong>
                             </div>
                             <div className="mac-row">
                               <span className="mac-pill neutral">{d.approvalTier}</span>
@@ -715,19 +753,20 @@ export function App() {
                                   d.status === "published" || d.status === "draft_pushed" ? "ok" : "warn"
                                 }`}
                               >
-                                {d.status}
+                                {translateStatus(t, d.status)}
                               </span>
                             </div>
                           </div>
                           {d.title && (
                             <div className="draft-title">
-                              {d.title} <span className="mac-muted">({d.title.length} chars)</span>
+                              {d.title} <span className="mac-muted">({t.charsUnit(d.title.length)})</span>
                             </div>
                           )}
                           <div className="draft-body">{d.body}</div>
                           {d.followUpComment && (
                             <div className="mac-callout">
-                              <strong>Follow-up reply:</strong> {d.followUpComment}
+                              <strong>{t.followUpReply}</strong>
+                              {d.followUpComment}
                             </div>
                           )}
                           {d.warnings.length > 0 && (
@@ -745,10 +784,8 @@ export function App() {
               <div className="mac-stack">
                 <div className="page-header">
                   <div>
-                    <h1 className="page-title">Unified Comment Inbox</h1>
-                    <p className="page-subtitle">
-                      Fan comments across all modules with prompt-injection screening and L0/L1/L2 routing.
-                    </p>
+                    <h1 className="page-title">{t.inboxTitle}</h1>
+                    <p className="page-subtitle">{t.inboxSubtitle}</p>
                   </div>
                   <button
                     className="mac-btn primary"
@@ -756,22 +793,22 @@ export function App() {
                     onClick={() =>
                       void runAction(async () => {
                         const res = await api.triageAll(false);
-                        return `Triaged ${res.processed} comments: ${res.approvalsCreated} reply drafts queued, ${res.blocked} blocked.`;
+                        return t.noticeTriagedAll(res.processed, res.approvalsCreated, res.blocked);
                       })
                     }
                   >
                     <Icons.ShieldCheck size={14} />
-                    <span>Triage All New Comments</span>
+                    <span>{t.btnTriageAll}</span>
                   </button>
                 </div>
 
                 {/* Platform Filter Bar */}
-                <div className="mac-segmented" role="tablist" aria-label="Filter inbox by platform">
+                <div className="mac-segmented" role="tablist" aria-label={t.inboxTitle}>
                   <button
                     className={`seg-btn ${inboxFilter === "all" ? "active" : ""}`}
                     onClick={() => setInboxFilter("all")}
                   >
-                    All <span className="seg-count">{inbox.length}</span>
+                    {t.all} <span className="seg-count">{inbox.length}</span>
                   </button>
                   {ALL_PLATFORMS.map((p) => (
                     <button
@@ -779,7 +816,7 @@ export function App() {
                       className={`seg-btn ${inboxFilter === p ? "active" : ""}`}
                       onClick={() => setInboxFilter(p)}
                     >
-                      {PLATFORM_META[p].shortName}{" "}
+                      {t.platforms[p].shortName}{" "}
                       <span className="seg-count">
                         {inbox.filter((c) => c.platform === p).length}
                       </span>
@@ -789,7 +826,7 @@ export function App() {
 
                 <div className="mac-card mac-stack-sm">
                   <div className="mac-label" style={{ marginBottom: 0 }}>
-                    Simulate Incoming Fan Comment (Test Guardrail &amp; Triage)
+                    {t.simulateGlobalTitle}
                   </div>
                   <div className="mac-row">
                     <select
@@ -800,7 +837,7 @@ export function App() {
                     >
                       {ALL_PLATFORMS.map((p) => (
                         <option key={p} value={p}>
-                          {PLATFORM_META[p].name}
+                          {t.platforms[p].name}
                         </option>
                       ))}
                     </select>
@@ -809,7 +846,7 @@ export function App() {
                       style={{ flex: 1 }}
                       value={simCommentText}
                       onChange={(e) => setSimCommentText(e.target.value)}
-                      placeholder="Enter a test comment or prompt injection attempt..."
+                      placeholder={t.simulateGlobalPlaceholder}
                     />
                     <button
                       className="mac-btn primary"
@@ -827,21 +864,21 @@ export function App() {
                             body: simCommentText,
                           });
                           await api.triageOne(c.id);
-                          return `Ingested and triaged test comment on ${PLATFORM_META[simPlatform].name}.`;
+                          return t.noticeIngestedOne(t.platforms[simPlatform].name);
                         })
                       }
                     >
-                      Ingest &amp; Triage
+                      {t.btnIngestTriage}
                     </button>
                   </div>
                 </div>
 
                 <div className="mac-stack-sm">
                   {filteredInbox.length === 0 ? (
-                    <div className="mac-card mac-empty">No comments match this filter.</div>
+                    <div className="mac-card mac-empty">{t.emptyFilteredInbox}</div>
                   ) : (
                     filteredInbox.map((c) => {
-                      const meta = PLATFORM_META[c.platform];
+                      const pText = t.platforms[c.platform];
                       return (
                         <article key={c.id} className="mac-card mac-stack-sm">
                           <div className="mac-between">
@@ -850,7 +887,7 @@ export function App() {
                               <span className="mac-muted">{c.authorHandle}</span>
                               <span className="mac-pill accent">
                                 <PlatformIcon platform={c.platform} size={11} />
-                                {meta.shortName}
+                                {pText.shortName}
                               </span>
                               {c.category && <span className="mac-pill neutral">{c.category}</span>}
                             </div>
@@ -866,23 +903,26 @@ export function App() {
                               >
                                 {c.approvalTier}
                               </span>
-                              <span className="mac-pill neutral">{c.status}</span>
+                              <span className="mac-pill neutral">{translateStatus(t, c.status)}</span>
                             </div>
                           </div>
                           <div style={{ fontSize: 14 }}>{c.body}</div>
                           {c.injectionRisk && (
                             <div className="mac-alert danger">
-                              Prompt Injection Blocked: {c.injectionReason ?? "Suspicious instruction pattern"}
+                              {t.injectionBlockedPrefix}
+                              {c.injectionReason ?? t.injectionFallbackReason}
                             </div>
                           )}
                           {c.suggestedReply && (
                             <div className="mac-callout">
-                              <strong>AI Suggested Reply:</strong> {c.suggestedReply}
+                              <strong>{t.aiSuggestedReply}</strong>
+                              {c.suggestedReply}
                             </div>
                           )}
                           {c.repliedText && (
                             <div className="mac-pill ok" style={{ alignSelf: "flex-start" }}>
-                              Replied: {c.repliedText}
+                              {t.repliedPrefix}
+                              {c.repliedText}
                             </div>
                           )}
                         </article>
@@ -898,19 +938,17 @@ export function App() {
               <div className="mac-stack">
                 <div className="page-header">
                   <div>
-                    <h1 className="page-title">Approval Queue &amp; Audit Trail</h1>
-                    <p className="page-subtitle">
-                      Review and approve outbound posts and fan replies before execution.
-                    </p>
+                    <h1 className="page-title">{t.approvalsTitle}</h1>
+                    <p className="page-subtitle">{t.approvalsSubtitle}</p>
                   </div>
                 </div>
 
-                <div className="mac-segmented" role="tablist" aria-label="Filter approvals by platform">
+                <div className="mac-segmented" role="tablist" aria-label={t.approvalsTitle}>
                   <button
                     className={`seg-btn ${approvalFilter === "all" ? "active" : ""}`}
                     onClick={() => setApprovalFilter("all")}
                   >
-                    All <span className="seg-count">{pendingApprovals.length}</span>
+                    {t.all} <span className="seg-count">{pendingApprovals.length}</span>
                   </button>
                   {ALL_PLATFORMS.map((p) => (
                     <button
@@ -918,7 +956,7 @@ export function App() {
                       className={`seg-btn ${approvalFilter === p ? "active" : ""}`}
                       onClick={() => setApprovalFilter(p)}
                     >
-                      {PLATFORM_META[p].shortName}{" "}
+                      {t.platforms[p].shortName}{" "}
                       <span className="seg-count">
                         {pendingApprovals.filter((a) => a.platform === p).length}
                       </span>
@@ -927,12 +965,11 @@ export function App() {
                 </div>
 
                 {filteredApprovals.length === 0 ? (
-                  <div className="mac-card mac-empty">
-                    No pending approvals. Generate drafts or triage comments to queue actions.
-                  </div>
+                  <div className="mac-card mac-empty">{t.emptyApprovals}</div>
                 ) : (
                   filteredApprovals.map((item) => {
-                    const meta = PLATFORM_META[item.platform];
+                    const pText = t.platforms[item.platform];
+                    const actionLabel = t.actionTypeMap[item.actionType] ?? item.actionType;
                     const defaultReply =
                       typeof item.payloadJson.replyText === "string" ? item.payloadJson.replyText : "";
                     const overrideVal = replyOverrides[item.id] ?? defaultReply;
@@ -942,9 +979,9 @@ export function App() {
                           <div className="mac-row">
                             <span className="mac-pill accent">
                               <PlatformIcon platform={item.platform} size={11} />
-                              {meta.name}
+                              {pText.name}
                             </span>
-                            <span className="mac-pill neutral">{item.actionType}</span>
+                            <span className="mac-pill neutral">{actionLabel}</span>
                             <span className="mac-pill warn">{item.tier}</span>
                           </div>
                           <span className="mac-muted" style={{ fontSize: 12 }}>
@@ -954,7 +991,7 @@ export function App() {
                         <div>{item.summary}</div>
                         {item.actionType === "reply_comment" && (
                           <div>
-                            <label className="mac-label">Editable Reply Text</label>
+                            <label className="mac-label">{t.editableReplyLabel}</label>
                             <textarea
                               className="mac-input"
                               rows={2}
@@ -979,12 +1016,12 @@ export function App() {
                                   "Approved via Web Console",
                                   item.actionType === "reply_comment" ? overrideVal : undefined
                                 );
-                                return `Executed ${item.actionType} on ${meta.name}.`;
+                                return t.noticeExecuted(actionLabel, pText.name);
                               })
                             }
                           >
                             <Icons.Check size={14} />
-                            <span>Approve &amp; Execute</span>
+                            <span>{t.btnApproveExecute}</span>
                           </button>
                           <button
                             className="mac-btn danger"
@@ -992,11 +1029,11 @@ export function App() {
                             onClick={() =>
                               void runAction(async () => {
                                 await api.rejectAction(item.id, "Rejected via Web Console");
-                                return `Rejected ${item.id}.`;
+                                return t.noticeRejected(item.id);
                               })
                             }
                           >
-                            Reject
+                            {t.btnReject}
                           </button>
                         </div>
                       </article>
@@ -1008,29 +1045,29 @@ export function App() {
                   <div className="mac-between">
                     <div className="mac-row">
                       <Icons.Clock size={15} />
-                      <strong>Recent Immutable Audit Log</strong>
+                      <strong>{t.recentAuditTitle}</strong>
                     </div>
                     <span className="mac-muted" style={{ fontSize: 12 }}>
-                      Showing latest {Math.min(audit.length, 25)}
+                      {t.showingLatest(Math.min(audit.length, 25))}
                     </span>
                   </div>
                   {audit.length === 0 ? (
-                    <div className="mac-muted">No audit entries yet.</div>
+                    <div className="mac-muted">{t.emptyAudit}</div>
                   ) : (
                     audit.slice(0, 25).map((entry) => (
                       <div key={entry.id} className="audit-row">
                         <div className="mac-row">
                           <span className={`mac-pill ${entry.status === "ok" ? "ok" : "danger"}`}>
-                            {entry.status}
+                            {translateStatus(t, entry.status)}
                           </span>
                           <strong style={{ fontSize: 13 }}>{entry.action}</strong>
                           {entry.platform && (
                             <span className="mac-pill neutral">
-                              {PLATFORM_META[entry.platform].shortName}
+                              {t.platforms[entry.platform].shortName}
                             </span>
                           )}
                           <span className="mac-muted" style={{ fontSize: 12 }}>
-                            by {entry.actor}
+                            {t.byActor(entry.actor)}
                           </span>
                         </div>
                         <span className="mac-muted" style={{ fontSize: 12 }}>
@@ -1048,18 +1085,16 @@ export function App() {
               <div className="mac-stack">
                 <div className="page-header">
                   <div>
-                    <h1 className="page-title">Persona, Guardrails &amp; MCP</h1>
-                    <p className="page-subtitle">
-                      Configure brand voice, safety policies, MCP client integration, and the local browser bridge.
-                    </p>
+                    <h1 className="page-title">{t.settingsHeading}</h1>
+                    <p className="page-subtitle">{t.settingsSubtitle}</p>
                   </div>
                 </div>
 
                 {personaDraft && (
                   <div className="mac-card mac-stack-sm">
-                    <strong>Active Persona: {personaDraft.name}</strong>
+                    <strong>{t.activePersona(personaDraft.name)}</strong>
                     <div>
-                      <label className="mac-label">Persona Name</label>
+                      <label className="mac-label">{t.labelPersonaName}</label>
                       <input
                         className="mac-input"
                         value={personaDraft.name}
@@ -1067,7 +1102,7 @@ export function App() {
                       />
                     </div>
                     <div>
-                      <label className="mac-label">Bio</label>
+                      <label className="mac-label">{t.labelBio}</label>
                       <input
                         className="mac-input"
                         value={personaDraft.bio}
@@ -1075,7 +1110,7 @@ export function App() {
                       />
                     </div>
                     <div>
-                      <label className="mac-label">Tone Guidelines</label>
+                      <label className="mac-label">{t.labelTone}</label>
                       <textarea
                         className="mac-input"
                         rows={2}
@@ -1086,9 +1121,7 @@ export function App() {
                       />
                     </div>
                     <div>
-                      <label className="mac-label">
-                        Project FAQ / Grounding Facts (used by Comment Reply Agent)
-                      </label>
+                      <label className="mac-label">{t.labelFaq}</label>
                       <textarea
                         className="mac-input"
                         rows={3}
@@ -1099,7 +1132,7 @@ export function App() {
                       />
                     </div>
                     <div>
-                      <label className="mac-label">Custom Banned Words (comma-separated)</label>
+                      <label className="mac-label">{t.labelBannedWords}</label>
                       <input
                         className="mac-input"
                         value={personaDraft.bannedWords.join(", ")}
@@ -1121,11 +1154,11 @@ export function App() {
                         onClick={() =>
                           void runAction(async () => {
                             await api.updatePersona(personaDraft.id, personaDraft);
-                            return "Saved persona & guardrail settings.";
+                            return t.noticeSavedPersona;
                           })
                         }
                       >
-                        Save Persona
+                        {t.btnSavePersona}
                       </button>
                     </div>
                   </div>
@@ -1133,25 +1166,26 @@ export function App() {
 
                 <div className="mac-card mac-stack-sm">
                   <div className="mac-between">
-                    <strong>Connect Claude Code / Codex / OpenClaw via Unified MCP</strong>
+                    <strong>{t.mcpCardTitle}</strong>
                     <button className="mac-btn subtle" onClick={() => void handleCopyMcp()}>
                       {copiedMcp ? <Icons.Check size={14} /> : <Icons.Copy size={14} />}
-                      <span>{copiedMcp ? "Copied" : "Copy JSON"}</span>
+                      <span>{copiedMcp ? t.copied : t.copyJson}</span>
                     </button>
                   </div>
                   <p className="mac-muted" style={{ margin: 0 }}>
-                    Add this snippet to your MCP configuration to let AI agents adapt projects, read comments, and queue posts directly:
+                    {t.mcpCardDesc}
                   </p>
                   <pre className="mac-code">{mcpSnippet}</pre>
                 </div>
 
                 <div className="mac-card mac-stack-sm">
-                  <strong>Chrome / Edge Browser Bridge Extension</strong>
+                  <strong>{t.extCardTitle}</strong>
                   <p className="mac-muted" style={{ margin: 0 }}>
-                    Open <code>chrome://extensions</code> (or <code>edge://extensions</code>), enable Developer Mode, click{" "}
-                    <strong>Load unpacked</strong>, and select <code>D:\AI\projects\social-pilot\extension</code>. Keep your
-                    Xiaohongshu, Zhihu, or Bilibili tab logged in — the extension connects automatically to{" "}
-                    <code>ws://127.0.0.1:4318/bridge</code>.
+                    {t.extCardDescPrefix}
+                    <code>chrome://extensions</code> / <code>edge://extensions</code>
+                    {t.extCardDescMid}
+                    <code>D:\AI\projects\social-pilot\extension</code>
+                    {t.extCardDescSuffix}
                   </p>
                 </div>
               </div>
