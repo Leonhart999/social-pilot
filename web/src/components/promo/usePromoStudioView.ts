@@ -1,6 +1,6 @@
 import React,{ useEffect,useMemo,useState } from "react";
 import type { PlatformId,PostDraft } from "../../api";
-import { isDemoAccount,platformOrder } from "../../workspace";
+import { draftText, isDemoAccount, platformOrder } from "../../workspace";
 import type { PromoStudioViewProps } from "../PromoStudioView";
 import { useComposition } from "../useComposition";
 import { COPY,VIDEO_EXAMPLE } from "./copy";
@@ -172,12 +172,7 @@ export function usePromoStudioView({
   };
 
   const handleCopyDraft = (draft: PostDraft) => {
-    const chunks = [
-      draft.title ? draft.title : "",
-      draft.body,
-      draft.tags.length > 0 ? draft.tags.map((t) => (t.startsWith("#") ? t : `#${t}`)).join(" ") : "",
-    ].filter(Boolean);
-    onCopyText(chunks.join("\n\n"));
+    onCopyText(draftText(draft));
     setCopiedId(draft.id);
     window.setTimeout(() => {
       setCopiedId((cur) => (cur === draft.id ? null : cur));

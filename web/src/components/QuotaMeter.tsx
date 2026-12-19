@@ -17,14 +17,7 @@ export interface QuotaMeterProps {
   onSelectPlatform?: (platform: PlatformId) => void;
 }
 
-const PLATFORM_ZH_NAMES: Record<PlatformId, string> = {
-  x: "X (Twitter)",
-  bluesky: "Bluesky",
-  xiaohongshu: "小红书",
-  zhihu: "知乎",
-  bilibili: "哔哩哔哩",
-  wechat_mp: "微信公众号",
-};
+import { formatPlatformName } from "../i18n";
 
 const TOKENS = {
   bgCard: "var(--bg-card, var(--bg-surface, #ffffff))",
@@ -332,7 +325,7 @@ export function QuotaMeter({
         {quotas.map((q) => {
           const meta = PLATFORM_META[q.platform];
           const displayName =
-            lang === "zh" ? PLATFORM_ZH_NAMES[q.platform] : meta.name;
+            formatPlatformName(lang, q.platform);
           const clickable = Boolean(onSelectPlatform);
           const hovered = hoveredPlatform === q.platform;
 

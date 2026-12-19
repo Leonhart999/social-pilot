@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { ApprovalItem, CommentStatus, InboxComment, PlatformId } from "../shared/types.js";
 import type { SocialPilotService } from "./service.js";
 import { normalizeAuthorKey, logAudit } from "./helpers.js";
+import { requiresBrowserHandoff } from "../shared/platform-rules.js";
 
 export function isSelfAuthoredComment(
   service: SocialPilotService,
@@ -247,7 +248,7 @@ export async function triageComment(
     executedAt: null,
   });
 
-  if (result.approvalTier === "L0_AUTO" && options.autoExecuteL0) {
+  if (result.approvalTier === "L0_AUTO" && options.autoExecuteL0 && !requiresBrowserHandoff(updated.platform)) {
     const executed = await service.approveAction(approval.id, "Auto-executed under L0_AUTO policy");
     return {
       comment: service.store.inboxComments.get(updated.id) ?? updated,

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { openDatabase } from "../src/db/database.js";
 import { SocialPilotStore } from "../src/db/repositories.js";
 import { seedDemoData } from "../src/db/seed.js";
+import { ALL_PLATFORMS } from "../src/shared/platform-rules.js";
 
 it("seeds without replacing edits, round-trips records, and deletes exactly once",()=>{
   const db=openDatabase(":memory:");
@@ -12,7 +13,7 @@ it("seeds without replacing edits, round-trips records, and deletes exactly once
     store.accounts.update({...account,displayName:"Edited"});
     seedDemoData(store);
     expect(store.accounts.get(account.id)?.displayName).toBe("Edited");
-    expect(store.accounts.list()).toHaveLength(6);
+    expect(store.accounts.list().map(a=>a.platform).sort()).toEqual([...ALL_PLATFORMS].sort());
     expect(store.personas.list()).toHaveLength(1);
     expect(store.drafts.list()).toHaveLength(3);
     expect(store.inboxComments.list()).toHaveLength(4);

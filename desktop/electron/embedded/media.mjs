@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pageContextScript, trustedPage } from "./handoff.mjs";
 
 export const VIDEO_EXTS = new Set([".mp4", ".mov", ".mkv", ".webm", ".avi", ".flv", ".m4v"]);
 export const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
@@ -53,6 +54,19 @@ export async function waitForEditorReady(manager, wc, selectors, timeoutMs) {
   return false;
 }
 
+// CDP evaluates in the main frame by default. Use that exact element's remote
+// object ID rather than searching a flattened tree (which also includes iframes).
+function videoInput(page, ext) {
+  if (!page?.cfg.videoFirst) return null;
+  const types = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo", ".m4v": "video/x-m4v", ".flv": "video/x-flv" };
+  const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter((el) => {
+    if (!page.postField(el) || el.webkitdirectory || el.closest('[class*="avatar" i], [class*="cover" i]')) return false;
+    return el.accept.toLowerCase().split(",").some((s) => ["video/*", types[ext], ext].includes(s.trim()));
+  });
+  if (inputs.length !== 1 || inputs[0].files.length || document.querySelector('video[src]:not([src=""]), video source[src]:not([src=""])')) return null;
+  return inputs[0];
+}
+
 export async function injectFilesViaCdp(wc, filePaths, options) {
   const validFiles = (Array.isArray(filePaths) ? filePaths : [])
     .filter((p) => typeof p === "string" && p.trim() && fs.existsSync(p.trim()))
@@ -72,12 +86,27 @@ export async function injectFilesViaCdp(wc, filePaths, options) {
     (preferKind === "any" &&
       validFiles.some((f) => IMAGE_EXTS.has(path.extname(f).toLowerCase())));
 
+  const cfg = options.manual;
+  const ext = path.extname(validFiles[0]).toLowerCase();
+  const manualUpload = { injected: 0, reason: "Check the selected video or upload it manually, then retry." };
+  if (cfg && (!cfg.videoFirst || !VIDEO_EXTS.has(ext) || !trustedPage(cfg, wc.getURL(), true))) return manualUpload;
   const dbg = wc.debugger;
   let attachedHere = false;
+  let objectId;
   try {
     if (!dbg.isAttached()) {
       dbg.attach("1.3");
       attachedHere = true;
+    }
+    if (cfg) {
+      const { result } = await dbg.sendCommand("Runtime.evaluate", {
+        expression: `(${videoInput})(${pageContextScript(cfg, true)}, ${JSON.stringify(ext)})`,
+      });
+      if (result?.subtype !== "node" || !result.objectId) return manualUpload;
+      objectId = result.objectId;
+      if (!trustedPage(cfg, wc.getURL(), true)) return manualUpload;
+      await dbg.sendCommand("DOM.setFileInputFiles", { objectId, files: [validFiles[0]] });
+      return { injected: 1 };
     }
     await dbg.sendCommand("DOM.enable");
 
@@ -154,8 +183,11 @@ export async function injectFilesViaCdp(wc, filePaths, options) {
 
     return { injected: validFiles.length };
   } catch (err) {
-    return { injected: 0, reason: err instanceof Error ? err.message : String(err) };
+    return cfg ? manualUpload : { injected: 0, reason: err instanceof Error ? err.message : String(err) };
   } finally {
+    if (objectId && !attachedHere) {
+      try { await dbg.sendCommand("Runtime.releaseObject", { objectId }); } catch {}
+    }
     if (attachedHere && dbg.isAttached()) {
       try {
         dbg.detach();

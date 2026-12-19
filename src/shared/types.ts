@@ -4,7 +4,17 @@ export type PlatformId =
   | "xiaohongshu"
   | "zhihu"
   | "bilibili"
-  | "wechat_mp";
+  | "wechat_mp"
+  | "weibo"
+  | "douyin"
+  | "kuaishou"
+  | "wechat_channels"
+  | "toutiao"
+  | "baijiahao"
+  | "douban"
+  | "tieba"
+  | "csdn"
+  | "juejin";
 
 export type AuthChannel = "official_api" | "browser_bridge";
 
@@ -55,6 +65,7 @@ export interface PlatformCapabilities {
   supportsCommentReply: boolean;
   supportsImages: boolean;
   supportsVideo: boolean;
+  tagFormat?: "#tag" | "#tag#";
   maxTitleLength: number | null;
   maxBodyLength: number;
   dailyPostQuota: number;
@@ -198,6 +209,8 @@ export interface ProviderAuthResult {
 export interface ProviderPublishResult {
   ok: boolean;
   mode: "published" | "draft_pushed" | "simulated";
+  needsTitle?: boolean;
+  needsMedia?: boolean;
   externalPostId?: string;
   externalUrl?: string;
   error?: string;
@@ -215,7 +228,7 @@ export interface ProviderSyncedComment {
 
 export interface ProviderReplyResult {
   ok: boolean;
-  mode: "replied" | "simulated";
+  mode: "replied" | "reply_handoff" | "simulated";
   externalReplyId?: string;
   error?: string;
 }

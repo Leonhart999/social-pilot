@@ -1,7 +1,7 @@
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { api } from "../../api";
 import type { EmbeddedBrowserState,EmbeddedPlatformViewProps } from "../EmbeddedPlatformView";
-import { PLATFORM_SHORTCUTS,PlatformShortcut } from "./shortcuts";
+import { matchesShortcut, PLATFORM_SHORTCUTS, PlatformShortcut } from "./shortcuts";
 
 export function useEmbeddedBrowserSession({
   platform,
@@ -204,12 +204,12 @@ export function useEmbeddedBrowserSession({
     if (!currentUrl) return null;
     let best: PlatformShortcut | null = null;
     for (const s of shortcuts) {
-      if (currentUrl.startsWith(s.url) && (!best || s.url.length > best.url.length)) {
+      if (matchesShortcut(platform, s, currentUrl) && (!best || s.url.length > best.url.length)) {
         best = s;
       }
     }
     return best?.id ?? null;
-  }, [pageMeta?.url, shortcuts]);
+  }, [pageMeta?.url, platform, shortcuts]);
 
   return {
     bridge,

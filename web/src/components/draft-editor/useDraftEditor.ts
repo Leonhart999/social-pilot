@@ -81,7 +81,7 @@ export function useDraftEditor({
   const parsedTags = useMemo(() => parseTagsInput(tagsInput), [tagsInput]);
   const parsedMediaPaths = useMemo(() => parseMediaPaths(mediaPathsText), [mediaPathsText]);
 
-  const { limits, titleLen, bodyLen, titleExceeded, titleNearLimit, bodyExceeded, bodyNearLimit, compliancePills } = useDraftCompliance(platform, title, body, locale);
+  const { limits, titleLen, bodyLen, titleExceeded, titleNearLimit, bodyExceeded, bodyNearLimit, compliancePills } = useDraftCompliance(platform, title, body, locale, parsedTags);
 
   if (!open) return null;
 

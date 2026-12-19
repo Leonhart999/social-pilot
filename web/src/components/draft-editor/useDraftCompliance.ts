@@ -1,34 +1,27 @@
 import { useMemo } from "react";
 import type { PlatformId } from "../../api";
 import type { Locale } from "../../i18n";
+import { draftFields, formatPostBody, getPlatformRule, requiresBrowserHandoff } from "../../../../src/shared/platform-rules";
 
-interface PlatformComplianceSpec {
-  titleMax: number | null;
-  bodyMax: number;
-  supportsTitle: boolean;
-  warnUrlInBody?: boolean;
-  draftBoxOnly?: boolean;
-}
-
-const PLATFORM_LIMITS: Record<PlatformId, PlatformComplianceSpec> = {
-  x: { titleMax: null, bodyMax: 280, supportsTitle: false, warnUrlInBody: true },
-  bluesky: { titleMax: null, bodyMax: 300, supportsTitle: false },
-  xiaohongshu: { titleMax: 20, bodyMax: 1000, supportsTitle: true },
-  zhihu: { titleMax: 100, bodyMax: 20000, supportsTitle: true },
-  bilibili: { titleMax: 80, bodyMax: 2000, supportsTitle: true },
-  wechat_mp: { titleMax: 64, bodyMax: 20000, supportsTitle: true, draftBoxOnly: true },
-};
-
-export function useDraftCompliance(platform: PlatformId, title: string, body: string, locale: Locale) {
-  const limits = PLATFORM_LIMITS[platform];
+export function useDraftCompliance(platform: PlatformId, title: string, body: string, locale: Locale, tags: string[]) {
+  const rule = getPlatformRule(platform);
+  const manual = requiresBrowserHandoff(platform);
+  const limits = useMemo(() => ({
+    titleMax: rule.maxTitleLength,
+    bodyMax: rule.maxBodyLength,
+    supportsTitle: rule.maxTitleLength !== null,
+    warnUrlInBody: Boolean(rule.linkWarning),
+    draftBoxOnly: rule.draftOnlyByDefault && !manual,
+  }), [rule, manual]);
   const titleLen = title.trim().length;
-  const bodyLen = body.length;
+  const effectiveBody = draftFields(platform, title, body).body;
+  const bodyLen = formatPostBody(platform, effectiveBody, tags).length;
   const titleExceeded = limits.titleMax !== null && titleLen > limits.titleMax;
   const titleNearLimit =
     limits.titleMax !== null && !titleExceeded && titleLen >= Math.floor(limits.titleMax * 0.85);
   const bodyExceeded = bodyLen > limits.bodyMax;
   const bodyNearLimit = !bodyExceeded && bodyLen >= Math.floor(limits.bodyMax * 0.85);
-  const hasUrlInBody = /https?:\/\/\S+/i.test(body);
+  const hasUrlInBody = /https?:\/\/\S+/i.test(effectiveBody);
 
   const compliancePills = useMemo(() => {
     const pills: Array<{ tone: "ok" | "warn" | "danger" | "neutral"; text: string }> = [];
@@ -60,7 +53,7 @@ export function useDraftCompliance(platform: PlatformId, title: string, body: st
       if (limits.warnUrlInBody && hasUrlInBody) {
         pills.push({
           tone: "warn",
-          text: "正文含链接可能限流",
+          text: manual ? "发布前请核对平台外链规则" : "正文含链接可能限流",
         });
       }
       if (limits.draftBoxOnly) {
@@ -97,7 +90,7 @@ export function useDraftCompliance(platform: PlatformId, title: string, body: st
       if (limits.warnUrlInBody && hasUrlInBody) {
         pills.push({
           tone: "warn",
-          text: "Links may reduce reach",
+          text: manual ? "Check the site's link policy" : "Links may reduce reach",
         });
       }
       if (limits.draftBoxOnly) {
@@ -107,8 +100,14 @@ export function useDraftCompliance(platform: PlatformId, title: string, body: st
         });
       }
     }
+    if (manual) {
+      pills.push({ tone: "neutral", text: locale === "zh"
+        ? (limits.supportsTitle ? "网页填写后手动发布" : "标题并入正文，网页填写后手动发布")
+        : (limits.supportsTitle ? "Review and post on site" : "Title included in body · Post on site") });
+    }
     return pills;
   }, [
+    manual,
     locale,
     limits,
     titleLen,

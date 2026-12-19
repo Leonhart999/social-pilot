@@ -6,6 +6,7 @@ import * as media from "./media.mjs";
 import { fillDraftInView } from "./drafts.mjs";
 import { checkAuthInView } from "./auth.mjs";
 import { syncCommentsInView, handOffReply } from "./comments.mjs";
+import { trustedPage } from "./handoff.mjs";
 
 const VALID_PLATFORMS = new Set(Object.keys(PLATFORM_BROWSER_CONFIG));
 
@@ -132,9 +133,9 @@ export class EmbeddedBrowserManager {
     const ses = session.fromPartition(partition);
 
     // Allow common media/clipboard permissions inside trusted platform views while denying dangerous ones.
-    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
       const allowed = new Set(["clipboard-read", "clipboard-sanitized-write", "notifications", "fullscreen"]);
-      callback(allowed.has(permission));
+      callback(allowed.has(permission) && (!cfg.manualHandoff || (details.isMainFrame && trustedPage(cfg, details.requestingUrl))));
     });
 
     const view = new WebContentsView({
@@ -519,7 +520,8 @@ export class EmbeddedBrowserManager {
     const shouldNavigate =
       !existing ||
       existing.view.webContents.isDestroyed() ||
-      (targetUrl ? currentUrl !== desiredUrl : !currentUrl || currentUrl === "about:blank");
+      (targetUrl ? currentUrl !== desiredUrl : !currentUrl || currentUrl === "about:blank") ||
+      (!targetUrl && cfg.manualHandoff && trustedPage(cfg, currentUrl) && !trustedPage(cfg, currentUrl, true));
 
     this.show(platform, bounds, shouldNavigate ? desiredUrl : undefined, accountKey);
 
@@ -619,8 +621,12 @@ export class EmbeddedBrowserManager {
       return { ok: false, error: `Unsupported platform: ${String(platform)}` };
     }
     const cfg = PLATFORM_BROWSER_CONFIG[platform];
-    const url = isSafeHttpUrl(target?.externalPostId) || cfg.commentsUrl || cfg.homeUrl;
-    return handOffReply(this, platform, url, replyText, accountKey);
+    const targetUrl = isSafeHttpUrl(target?.externalPostId);
+    if (cfg.manualHandoff && !targetUrl && /^(?:[a-z][\w+.-]*:|\/\/)/i.test(target?.externalPostId?.trim())) {
+      return { ok: false, error: "Invalid comment page URL." };
+    }
+    const url = targetUrl || cfg.commentsUrl || cfg.homeUrl;
+    return handOffReply(this, platform, url, replyText, accountKey, cfg);
   }
 
   getLoadedEntry(platform, accountKey = "default") {
@@ -630,6 +636,10 @@ export class EmbeddedBrowserManager {
     const entry = this.views.get(makeViewKey(platform, accountKey));
     if (!entry || entry.view.webContents.isDestroyed()) {
       return { ok: false, error: "Platform page is not open yet." };
+    }
+    const cfg = PLATFORM_BROWSER_CONFIG[platform];
+    if (cfg.manualHandoff && !trustedPage(cfg, entry.view.webContents.getURL())) {
+      return { ok: false, error: "Sign in and open the platform page first." };
     }
     return { ok: true, entry };
   }
@@ -775,7 +785,8 @@ export class EmbeddedBrowserManager {
     try {
       let image = await wc.capturePage();
       if (!image || image.isEmpty()) {
-        await this.openPlatform(platform, undefined, accountKey);
+        const current = PLATFORM_BROWSER_CONFIG[platform].manualHandoff ? wc.getURL() : undefined;
+        await this.openPlatform(platform, current, accountKey);
         await new Promise((r) => setTimeout(r, 350));
         image = await wc.capturePage();
       }
@@ -812,6 +823,9 @@ export class EmbeddedBrowserManager {
     if (!resolved.ok) return resolved;
     const wc = resolved.entry.view.webContents;
     const type = action?.type;
+    if (PLATFORM_BROWSER_CONFIG[platform].manualHandoff && !["scroll", "wait"].includes(type)) {
+      return { ok: false, error: "Use draft filling and review the result manually on this platform." };
+    }
 
     try {
       if (type === "press") {
@@ -994,6 +1008,9 @@ export class EmbeddedBrowserManager {
   async evaluate(platform, script, accountKey = "default") {
     const resolved = this.getLoadedEntry(platform, accountKey);
     if (!resolved.ok) return resolved;
+    if (PLATFORM_BROWSER_CONFIG[platform].manualHandoff) {
+      return { ok: false, error: "Custom scripts are disabled on manual-review platforms." };
+    }
     if (typeof script !== "string" || !script.trim()) {
       return { ok: false, error: "Missing script to evaluate." };
     }

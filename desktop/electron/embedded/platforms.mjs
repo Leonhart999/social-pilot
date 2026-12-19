@@ -1,4 +1,7 @@
+import "../../../extension/platforms-cn.js";
+
 export const PLATFORM_BROWSER_CONFIG = Object.freeze({
+  ...globalThis.SocialPilotCN,
   xiaohongshu: {
     homeUrl: "https://creator.xiaohongshu.com/publish/publish",
     publishUrl: "https://creator.xiaohongshu.com/publish/publish",

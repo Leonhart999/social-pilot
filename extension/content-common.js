@@ -4,7 +4,11 @@ function installPlatform(cfg) {
   const TOAST_ID = "socialpilot-toast";
   const DEFAULT_CAPTCHA_SELECTORS = [
     "iframe[src*='captcha' i]",
-    "[class*='captcha' i]"
+    "[class*='captcha' i]",
+    "[id*='captcha' i]",
+    ".geetest_panel",
+    "iframe[src*='geetest' i]",
+    "input[placeholder*='验证码']"
   ];
 
   let toastTimer = null;
@@ -22,6 +26,7 @@ function installPlatform(cfg) {
   function isVisible(el) {
     if (!el || typeof el.getClientRects !== "function") return false;
     if (!el.getClientRects().length) return false;
+    if (cfg.manualHandoff && el.closest?.('[hidden], [inert], [aria-hidden="true"]')) return false;
     const style = getComputedStyle(el);
     return style.visibility !== "hidden" && style.display !== "none" && style.opacity !== "0";
   }
@@ -88,6 +93,11 @@ function installPlatform(cfg) {
     return null;
   }
 
+  // Creator URLs can contain temporary login data. Keep only the page path in new adapters.
+  function pageReference() {
+    return cfg.manualHandoff ? location.origin + location.pathname : location.href;
+  }
+
   function extractCommentId(itemEl, authorHandle, body) {
     const candidates = [
       itemEl?.getAttribute?.("data-comment-id"),
@@ -101,17 +111,37 @@ function installPlatform(cfg) {
         return raw.trim().slice(0, 120);
       }
     }
-    const fingerprint = `${location.href}|${authorHandle}|${body}`;
+    const fingerprint = `${pageReference()}|${authorHandle}|${body}`;
     return `dom-${cfg.platform}-${fnv1aHash(fingerprint)}`;
   }
 
   function checkAuth() {
+    if (cfg.manualHandoff) {
+      const url = location.href.toLowerCase();
+      const loginPage = cfg.loginUrlHints.some((hint) => url.includes(hint.toLowerCase())) ||
+        queryFirstVisible(['input[type="password"]', '[class*="login-dialog" i]', '[class*="login-modal" i]']);
+      if (loginPage || hasCaptcha()) {
+        return {
+          platform: cfg.platform,
+          loggedIn: false,
+          handle: null,
+          reason: loginPage ? "Sign in on the platform and retry." : "Complete verification in the shared tab and retry."
+        };
+      }
+    }
     const authSelectors = toSelectorList(cfg.authSelectors || cfg.profile);
     const profile = queryFirstVisible(authSelectors);
-    const altText =
+    const rawAltText =
       profile?.tagName === "IMG"
         ? (profile.getAttribute("alt") || "").trim()
         : (profile?.textContent || "").trim();
+    const altText =
+      profile?.tagName === "IMG" && /^(avatar|头像|用户头像)$/i.test(rawAltText)
+        ? ""
+        : rawAltText;
+    if (cfg.manualHandoff && (!profile || /^(登录|注册|未登录|log in|sign in)$/i.test(altText))) {
+      return { platform: cfg.platform, loggedIn: false, handle: null, reason: "Check your login in the shared tab and retry." };
+    }
     const handle = altText.slice(0, 80) || extractHandleFromElement(profile) || null;
     return {
       platform: cfg.platform,
@@ -242,9 +272,18 @@ function installPlatform(cfg) {
     }
   }
 
-  function isEditableElement(el) {
+  function canEditHere(el) {
     if (!el || !isVisible(el)) return false;
     if (el.closest?.('[role="search"]')) return false;
+    if (cfg.manualHandoff) {
+      if (el.closest?.(':disabled, [aria-disabled="true"], [aria-readonly="true"], [role="searchbox"], input[type="search"], [class*="search" i], [id*="search" i]')) return false;
+      if (/search|搜索|搜一搜/i.test(editorHints(el))) return false;
+    }
+    return true;
+  }
+
+  function isEditableElement(el) {
+    if (!canEditHere(el)) return false;
     if (el instanceof HTMLInputElement) {
       const type = (el.type || "text").toLowerCase();
       if (!["text", "search", ""].includes(type)) return false;
@@ -259,12 +298,63 @@ function installPlatform(cfg) {
     return false;
   }
 
+  function editorHints(el) {
+    return ["id", "name", "class", "type", "placeholder", "data-placeholder", "aria-label"]
+      .map((attr) => {
+        const value = el.getAttribute?.(attr) || "";
+        return cfg.platform === "douban" && el.id === "isay-cont" && attr === "name" && value === "comment" ? "" : value;
+      }).join(" ");
+  }
+
+  function isPublishPage() {
+    const page = new URL(location.href);
+    const target = new URL(cfg.publishUrl);
+    const sameHost = page.host === target.host || (cfg.platform === "weibo" && page.host === "www.weibo.com");
+    return page.protocol === "https:" && sameHost && cfg.publishPaths.some(
+      (prefix) => prefix === "/" ? page.pathname === "/"
+        : page.pathname === prefix || page.pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)
+    );
+  }
+
+  function isPostField(el) {
+    if (!canEditHere(el) || el.closest?.(cfg.commentItemSelectors.join(",")) || el.closest?.(cfg.replySelectors.join(","))) return false;
+    for (let node = el; node; node = node.parentElement) {
+      if (/search|comment|reply|搜索|搜一搜|回复|评论/i.test(editorHints(node))) return false;
+    }
+    return true;
+  }
+
+  function selectComposer(selectors) {
+    const nodes = queryAllVisible(selectors);
+    // UEditor can put its editing body inside a same-origin, visible iframe.
+    if (selectors.some((sel) => sel.startsWith("body."))) {
+      for (const frame of queryAllVisible("iframe")) {
+        if (!isPostField(frame)) continue;
+        const body = frame.contentDocument?.body;
+        if (body?.ownerDocument.defaultView.origin === location.origin && selectors.some((sel) => body.matches(sel))) nodes.push(body);
+      }
+    }
+    const candidates = nodes.filter((el) => isPostField(el) && (el.matches?.(".CodeMirror") || isEditableElement(el)));
+    if (candidates.length === 1) return candidates[0];
+    return candidates.find((el) => el === document.activeElement) || null;
+  }
+
   function getElementText(el) {
     if (!el) return "";
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
       return el.value || "";
     }
     return el.innerText || el.textContent || "";
+  }
+
+  function normalizedText(text) {
+    return text.replace(/\r\n?/g, "\n").replace(/[\u200b\ufeff]/g, "").replace(/\u00a0/g, " ").trim();
+  }
+
+  function isBlankEditor(el) {
+    if (!cfg.manualHandoff) return !getElementText(el).trim();
+    if (el.querySelector?.('img, video, audio, iframe, [contenteditable="false"], .cm-gap')) return false;
+    return !normalizedText(getElementText(el));
   }
 
   function setNativeInputValue(el, value) {
@@ -278,7 +368,7 @@ function installPlatform(cfg) {
     } else {
       el.value = value;
     }
-    el.focus();
+    if (!cfg.manualHandoff) el.focus();
     el.dispatchEvent(
       new InputEvent("input", {
         bubbles: true,
@@ -290,40 +380,56 @@ function installPlatform(cfg) {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function fillContentEditable(el, text) {
+  function pasteText(el, text) {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  function normalizeHandle(value) {
+    if (typeof value !== "string") return "";
+    return value.trim().replace(/^@+/, "").trim().toLowerCase();
+  }
+
+  function isExpectedAccount(info, expectedHandle) {
+    const expected = normalizeHandle(expectedHandle);
+    const actual = normalizeHandle(info?.handle);
+    return !(expected && actual && actual !== expected);
+  }
+
+  function fillContentEditable(el, text, guard) {
+    const doc = el.ownerDocument || document;
     el.focus();
+    if (cfg.manualHandoff && (doc.activeElement !== el || !isBlankEditor(el) || (guard && !guard()))) return false;
 
     // Strategy 1: ClipboardEvent paste (best compatibility with Draft.js, Quill, TipTap, ProseMirror).
     try {
-      const dt = new DataTransfer();
-      dt.setData("text/plain", text);
-      const pasteEvent = new ClipboardEvent("paste", {
-        bubbles: true,
-        cancelable: true,
-        clipboardData: dt
-      });
-      el.dispatchEvent(pasteEvent);
+      const handled = pasteText(el, text);
+      if (cfg.manualHandoff && handled) return true;
     } catch {
       // Fall through to execCommand / direct insertion.
     }
 
-    if (getElementText(el).trim().length > 0) {
+    if (!isBlankEditor(el)) {
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     }
 
+    if (cfg.manualHandoff && (doc.activeElement !== el || (guard && !guard()))) return false;
     // Strategy 2: execCommand('insertText') fallback.
     try {
-      const selection = window.getSelection();
+      const selection = doc.getSelection();
       if (selection) {
-        const range = document.createRange();
+        const range = doc.createRange();
         range.selectNodeContents(el);
         range.collapse(false);
         selection.removeAllRanges();
         selection.addRange(range);
       }
-      document.execCommand("insertText", false, text);
+      doc.execCommand("insertText", false, text);
     } catch {
       // Fall through to direct textContent + InputEvent.
     }
@@ -333,6 +439,8 @@ function installPlatform(cfg) {
       return true;
     }
 
+    // Never replace the DOM of a managed rich text editor: it may not update the backing document.
+    if (cfg.manualHandoff) return false;
     // Strategy 3: Direct textContent + InputEvent fallback.
     el.textContent = text;
     el.dispatchEvent(
@@ -347,14 +455,74 @@ function installPlatform(cfg) {
     return getElementText(el).trim().length > 0;
   }
 
-  function fillEditor(el, text) {
-    if (!isEditableElement(el)) return false;
-    if (getElementText(el).trim().length > 0) return false;
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      setNativeInputValue(el, text);
-      return getElementText(el).trim().length > 0;
+  // The isolated world cannot access the page's CodeMirror 5 instance. Send paste to its
+  // input handler, never set the hidden textarea's value or replace the rendered lines.
+  function codeMirrorText(editor) {
+    const lines = editor.querySelectorAll(".CodeMirror-code .CodeMirror-line");
+    return Array.from(lines, (line) => line.textContent || "").join("\n");
+  }
+
+  function fillCodeMirror(editor, text, guard) {
+    const input = editor.querySelector('textarea, .CodeMirror-code[contenteditable="true"]');
+    const scroll = editor.querySelector(".CodeMirror-scroll");
+    const lines = editor.querySelectorAll(".CodeMirror-code .CodeMirror-line");
+    if (!input || input.disabled || input.readOnly || !scroll || lines.length !== 1) return false;
+    // A virtualized document scrolled to a blank line is not an empty document.
+    if (scroll.scrollTop || scroll.scrollHeight > scroll.clientHeight + 1 || normalizedText(codeMirrorText(editor))) return false;
+    input.focus();
+    if (document.activeElement !== input || input.isConnected === false || normalizedText(codeMirrorText(editor)) || (guard && !guard())) return false;
+    try {
+      pasteText(input, text);
+    } catch {
+      return false;
     }
-    return fillContentEditable(el, text);
+    return true;
+  }
+
+  function fillEditor(el, text, guard) {
+    if (cfg.manualHandoff && el?.matches?.(".CodeMirror")) return fillCodeMirror(el, text, guard);
+    if (!isEditableElement(el) || !isBlankEditor(el)) return false;
+    if (guard && !guard()) return false;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (cfg.manualHandoff) {
+        if (el.maxLength >= 0 && text.length > el.maxLength) return false;
+        el.focus();
+        if (el.isConnected === false || !isEditableElement(el) || !isBlankEditor(el) || (guard && !guard())) return false;
+      }
+      setNativeInputValue(el, text);
+    } else if (!fillContentEditable(el, text, guard)) {
+      return false;
+    }
+    return cfg.manualHandoff || getElementText(el).trim().length > 0;
+  }
+
+  function isMarkdownEditor(el) {
+    if (!el) return false;
+    if (el.matches?.(".CodeMirror") || el.matches?.("pre.editor__inner")) return true;
+    const tag = String(el.tagName || "").toUpperCase();
+    const cls = String(el.getAttribute?.("class") || "");
+    return tag === "PRE" && /\beditor__inner\b/.test(cls);
+  }
+
+  function retainsText(el, text) {
+    if (el.isConnected === false || !isVisible(el)) return false;
+    const rendered = el.matches?.(".CodeMirror") ? codeMirrorText(el) : getElementText(el);
+    const actual = normalizedText(rendered);
+    const expected = normalizedText(text);
+    // Chromium 可能将空段落渲染为多个换行，原始输入内容不做改动。
+    if ((el.isContentEditable || el.getAttribute?.("contenteditable") === "true") && !isMarkdownEditor(el)) {
+      return Boolean(actual) && actual.replace(/\n+/g, "\n") === expected.replace(/\n+/g, "\n");
+    }
+    return Boolean(actual) && actual === expected;
+  }
+
+  // Let framework input handlers and Markdown renderers commit before reporting a handoff.
+  async function fillAndVerify(el, text, guard) {
+    if (!el || (guard && !guard())) return false;
+    if (!fillEditor(el, text, guard)) return false;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    if (guard && !guard()) return false;
+    return retainsText(el, text);
   }
 
   function formatTags(tags) {
@@ -365,13 +533,36 @@ function installPlatform(cfg) {
     const formatted = tags
       .map((raw) => String(raw || "").trim().replace(/^#+|#+$/g, ""))
       .filter(Boolean)
-      .map((clean) => template.replace("tag", clean));
+      .map((clean) => template.replace("tag", () => clean));
     return formatted.join(" ");
+  }
+
+  function queryFirstOwnedVisible(selectors, item, itemSelector) {
+    if (!cfg.manualHandoff || !itemSelector) {
+      return queryFirstVisible(selectors, item);
+    }
+    for (const el of queryAllVisible(selectors, item)) {
+      if (el.closest?.(itemSelector) === item) return el;
+    }
+    return null;
+  }
+
+  function readComment(item) {
+    const itemSelector = toSelectorList(cfg.commentItemSelectors).join(",");
+    const bodyEl = queryFirstOwnedVisible(cfg.commentBodySelectors || cfg.comments, item, itemSelector);
+    if (!bodyEl && cfg.manualHandoff) return null;
+    const body = getElementText(bodyEl || item).trim().slice(0, 2000);
+    if (!body) return null;
+    const authorEl = queryFirstOwnedVisible(cfg.commentAuthorSelectors, item, itemSelector);
+    const authorName = (authorEl?.textContent || "").trim().slice(0, 80) || "Unknown";
+    const authorHandle = extractHandleFromElement(authorEl) || authorName;
+    const externalCommentId = extractCommentId(item, authorHandle, body);
+    return { authorName, authorHandle, body, externalCommentId };
   }
 
   function handleSyncComments() {
     const receivedAt = new Date().toISOString();
-    const externalPostId = location.href;
+    const externalPostId = pageReference();
     const externalPostTitle = document.title ? document.title.trim().slice(0, 200) : undefined;
     const seenIds = new Set();
     const comments = [];
@@ -380,30 +571,17 @@ function installPlatform(cfg) {
     if (itemNodes.length > 0) {
       for (const item of itemNodes) {
         if (comments.length >= MAX_COMMENTS) break;
-        const bodyEl = queryFirstVisible(cfg.commentBodySelectors || cfg.comments, item);
-        const body = (bodyEl ? bodyEl.innerText || bodyEl.textContent : item.innerText || item.textContent || "")
-          .trim()
-          .slice(0, 2000);
-        if (!body) continue;
-
-        const authorEl = queryFirstVisible(cfg.commentAuthorSelectors, item);
-        const authorName = (authorEl?.textContent || "").trim().slice(0, 80) || "Unknown";
-        const authorHandle = extractHandleFromElement(authorEl) || authorName;
-        const externalCommentId = extractCommentId(item, authorHandle, body);
-        if (seenIds.has(externalCommentId)) continue;
-        seenIds.add(externalCommentId);
-
+        const comment = readComment(item);
+        if (!comment || seenIds.has(comment.externalCommentId)) continue;
+        seenIds.add(comment.externalCommentId);
         comments.push({
-          externalCommentId,
+          ...comment,
           externalPostId,
           ...(externalPostTitle ? { externalPostTitle } : {}),
-          authorHandle,
-          authorName,
-          body,
           receivedAt
         });
       }
-    } else {
+    } else if (!cfg.manualHandoff) {
       const bodyNodes = queryAllVisible(cfg.commentBodySelectors || cfg.comments);
       for (const node of bodyNodes) {
         if (comments.length >= MAX_COMMENTS) break;
@@ -433,6 +611,70 @@ function installPlatform(cfg) {
     };
   }
 
+  function handoff(reason, bodyFilled = false, titleFilled = false, includeUrl = true) {
+    showToast(reason);
+    return {
+      drafted: bodyFilled,
+      titleFilled,
+      bodyFilled,
+      ...(includeUrl ? { externalUrl: pageReference() } : {}),
+      humanHandoffRequired: true,
+      reason
+    };
+  }
+
+  async function fillManualPost(title, body, expectedHandle) {
+    const startHref = location.href;
+    const isPostContextValid = (el) => {
+      if (location.href !== startHref || !isPublishPage()) return false;
+      const auth = checkAuth();
+      if (!auth.loggedIn || !isExpectedAccount(auth, expectedHandle)) return false;
+      if (!el) return true;
+      return el.isConnected !== false && isPostField(el) && (Boolean(el.matches?.(".CodeMirror")) || isEditableElement(el));
+    };
+
+    if (!isPublishPage()) {
+      return handoff("Open the platform's new post editor in this tab and retry.");
+    }
+    const bodyEl = selectComposer(cfg.bodySelectors);
+    if (!bodyEl) {
+      return handoff(cfg.videoFirst
+        ? "Select a video on the platform first, then retry when the caption editor opens."
+        : "Open and focus the empty post editor on this page and retry.");
+    }
+    const bodyGuard = () => isPostContextValid(bodyEl);
+    const isCodeMirror = Boolean(bodyEl.matches?.(".CodeMirror"));
+    // Fill the body first: never leave a title behind on a failed handoff.
+    if (!fillEditor(bodyEl, body, bodyGuard)) {
+      return handoff("The editor is not empty or did not accept the full draft. Check it before retrying.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    if (!bodyGuard()) {
+      return handoff("The post editor changed while filling. Review the draft manually.");
+    }
+    if (!retainsText(bodyEl, body)) {
+      return handoff(isCodeMirror
+        ? "Could not verify the full Markdown draft in CodeMirror (it may be virtualized). Content may have been partially or fully written; review the editor before deciding whether to retry."
+        : "The editor is not empty or did not accept the full draft. Check it before retrying.");
+    }
+    if (!bodyGuard()) {
+      return handoff("The post editor changed while filling. Review the draft manually.");
+    }
+    const titleEl = title ? selectComposer(cfg.titleSelectors) : null;
+    const titleFilled = Boolean(
+      titleEl &&
+      titleEl !== bodyEl &&
+      await fillAndVerify(titleEl, title, () => bodyGuard() && isPostContextValid(titleEl))
+    );
+    if (!bodyGuard() || !retainsText(bodyEl, body)) {
+      return handoff("The post editor changed while filling. Review the draft manually.", false, titleFilled);
+    }
+    const reason = title && !titleFilled
+      ? "Body filled. Check the title and publish manually."
+      : "Draft filled. Review and publish manually.";
+    return handoff(reason, true, titleFilled);
+  }
+
   function handlePublishPost(params) {
     const rawBody = params?.body ?? params?.content ?? params?.text;
     if (typeof rawBody !== "string" || !rawBody.trim() || rawBody.length > MAX_DRAFT_LENGTH) {
@@ -441,7 +683,10 @@ function installPlatform(cfg) {
 
     const title = typeof params?.title === "string" ? params.title.trim() : "";
     const tagSuffix = formatTags(params?.tags);
-    const finalBody = tagSuffix ? `${rawBody.trimEnd()}\n\n${tagSuffix}` : rawBody;
+    const mergeTitle = cfg.manualHandoff && !cfg.titleSelectors.length && title && title !== rawBody;
+    const body = mergeTitle ? `${title}\n\n${rawBody}` : rawBody;
+    const finalBody = tagSuffix ? `${body.trimEnd()}\n\n${tagSuffix}` : body;
+    if (cfg.manualHandoff) return fillManualPost(cfg.titleSelectors.length ? title : "", finalBody, params?.expectedHandle);
 
     let titleEl = null;
     let titleFilled = false;
@@ -483,10 +728,47 @@ function installPlatform(cfg) {
     };
   }
 
-  function handleReplyComment(params) {
+  function selectReply(params) {
+    const postId = params?.externalPostId;
+    if (typeof postId === "string" && postId.startsWith("https://") && postId !== pageReference()) return null;
+    const candidates = queryAllVisible(cfg.replySelectors).filter(isEditableElement);
+    const commentId = params?.externalCommentId;
+    if (!commentId) {
+      return candidates.length === 1 ? candidates[0] : candidates.find((el) => el === document.activeElement) || null;
+    }
+    const itemSelector = toSelectorList(cfg.commentItemSelectors).join(",");
+    if (!itemSelector) return null;
+    const items = queryAllVisible(cfg.commentItemSelectors);
+    const targets = items.filter((item) => readComment(item)?.externalCommentId === commentId);
+    if (targets.length !== 1) return null;
+    const target = targets[0];
+    const replies = candidates.filter((el) => el.closest?.(itemSelector) === target);
+    return replies.length === 1 ? replies[0] : null;
+  }
+
+  async function handleReplyComment(params) {
     const replyText = params?.replyText ?? params?.text ?? params?.content ?? params?.body;
     if (typeof replyText !== "string" || !replyText.trim() || replyText.length > MAX_DRAFT_LENGTH) {
       throw new Error(`Expected a nonempty reply of up to ${MAX_DRAFT_LENGTH} characters.`);
+    }
+
+    if (cfg.manualHandoff) {
+      const startHref = location.href;
+      const replyEl = selectReply(params);
+      const isReplyContextValid = () => {
+        if (location.href !== startHref) return false;
+        const auth = checkAuth();
+        if (!auth.loggedIn || !isExpectedAccount(auth, params?.expectedHandle)) return false;
+        return Boolean(replyEl) && replyEl.isConnected !== false && isEditableElement(replyEl);
+      };
+      if (!isReplyContextValid()) {
+        return handoff("Open and focus the empty reply box for the original comment and retry.");
+      }
+      const filled = await fillAndVerify(replyEl, replyText, isReplyContextValid);
+      if (!filled || !isReplyContextValid() || !retainsText(replyEl, replyText)) {
+        return handoff("Open and focus the empty reply box for the original comment and retry.");
+      }
+      return handoff("Reply draft filled. Review and submit manually.", true);
     }
 
     let targetEl = null;
@@ -512,39 +794,34 @@ function installPlatform(cfg) {
     };
   }
 
+  async function handleRequest(message) {
+    if (message.platform && message.platform !== cfg.platform) throw new Error("The shared tab changed platform.");
+    const info = checkAuth();
+    if (message.method === "checkAuth") return info;
+    if (!info.loggedIn || (!cfg.manualHandoff && hasCaptcha())) {
+      const reason = info.reason || "Check login or verification in the shared tab.";
+      return message.method === "syncComments"
+        ? { humanHandoffRequired: true, reason }
+        : handoff(reason, false, false, false);
+    }
+    if (cfg.manualHandoff && !isExpectedAccount(info, message.params?.expectedHandle)) {
+      const reason = "The shared tab is signed in to a different account.";
+      return message.method === "syncComments"
+        ? { humanHandoffRequired: true, reason }
+        : handoff(reason);
+    }
+    if (message.method === "syncComments") return handleSyncComments();
+    if (message.method === "publishPost") return handlePublishPost(message.params || {});
+    if (message.method === "replyComment") return handleReplyComment(message.params || {});
+    throw new Error("Unsupported method.");
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !message || message.kind !== "platform") return;
-    try {
-      const info = checkAuth();
-      if (message.method === "checkAuth") {
-        reply({ ok: true, data: info });
-        return;
-      }
-      if (!info.loggedIn || hasCaptcha()) {
-        reply({
-          ok: true,
-          data: {
-            humanHandoffRequired: true,
-            reason: "Check login or verification in the tab."
-          }
-        });
-        return;
-      }
-      if (message.method === "syncComments") {
-        reply({ ok: true, data: handleSyncComments() });
-        return;
-      }
-      if (message.method === "publishPost") {
-        reply({ ok: true, data: handlePublishPost(message.params || {}) });
-        return;
-      }
-      if (message.method === "replyComment") {
-        reply({ ok: true, data: handleReplyComment(message.params || {}) });
-        return;
-      }
-      throw new Error("Unsupported method.");
-    } catch (err) {
-      reply({ ok: false, error: String(err?.message || err) });
-    }
+    handleRequest(message).then(
+      (data) => reply({ ok: true, data }),
+      (err) => reply({ ok: false, error: String(err?.message || err) })
+    );
+    return true;
   });
 }

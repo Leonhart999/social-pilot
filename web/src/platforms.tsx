@@ -16,6 +16,9 @@ import {
   Sun as LucideSun,
 } from "lucide-react";
 import type { PlatformId } from "./api";
+import { en } from "./i18n/en";
+import { getPlatformRule } from "../../src/shared/platform-rules";
+export { ALL_PLATFORMS } from "../../src/shared/platform-rules";
 
 export interface PlatformMeta {
   id: PlatformId;
@@ -29,14 +32,12 @@ export interface PlatformMeta {
   description?: string;
 }
 
-export const ALL_PLATFORMS: PlatformId[] = [
-  "x",
-  "bluesky",
-  "xiaohongshu",
-  "zhihu",
-  "bilibili",
-  "wechat_mp",
-];
+function platformMeta(id: PlatformId, accent: string): PlatformMeta {
+  return {
+    id, accent, ...en.platforms[id], channelType: getPlatformRule(id).defaultChannel,
+    tintLight: `${accent}1a`, tintDark: `${accent}30`,
+  };
+}
 
 export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
   x: {
@@ -89,6 +90,16 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     tintDark: "rgba(251, 114, 153, 0.20)",
     ruleHint: "Feed",
   },
+  weibo: platformMeta("weibo", "#E63B26"),
+  douyin: platformMeta("douyin", "#E9235D"),
+  kuaishou: platformMeta("kuaishou", "#FA541C"),
+  wechat_channels: platformMeta("wechat_channels", "#E88A1A"),
+  toutiao: platformMeta("toutiao", "#E33739"),
+  baijiahao: platformMeta("baijiahao", "#2866FE"),
+  douban: platformMeta("douban", "#159953"),
+  tieba: platformMeta("tieba", "#347DF6"),
+  csdn: platformMeta("csdn", "#E74734"),
+  juejin: platformMeta("juejin", "#1E80FF"),
   wechat_mp: {
     id: "wechat_mp",
     name: "WeChat MP",
@@ -198,6 +209,31 @@ export function PlatformIcon({
           />
         </svg>
       );
+    case "weibo":
+      return <svg {...common}><g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <ellipse cx="10" cy="14" rx="8" ry="5.8" transform="rotate(-12 10 14)" />
+        <path d="M14 7a4 4 0 0 1 4 4M14 3a8 8 0 0 1 8 8" />
+      </g><ellipse cx="10" cy="14" rx="3.6" ry="2.7" fill="currentColor" /></svg>;
+    case "douyin":
+      return <svg {...common}><path fill="currentColor" d="M13 2h3c.3 3.2 2.3 5.2 5 5.5v3.6a9.2 9.2 0 0 1-5-1.8v6.1a6.6 6.6 0 1 1-6.7-6.6v3.6a3 3 0 1 0 3.7 3Z" /></svg>;
+    case "kuaishou":
+      return <svg {...common}><g stroke="currentColor" strokeWidth="2.3">
+        <rect x="3" y="10" width="18" height="11" rx="4" />
+        <circle cx="8" cy="5.5" r="3" /><circle cx="16" cy="5.5" r="3" />
+      </g><path d="M10 12.5v6l5-3Z" fill="currentColor" /></svg>;
+    case "wechat_channels":
+      return <svg {...common}><path d="M12 12C8 4 2 5 2 12s6 8 10 0 10-7 10 0-6 8-10 0Z" stroke="currentColor" strokeWidth="3" /></svg>;
+    case "juejin":
+      return <svg {...common}><path d="m2 12 10 7 10-7M6 8l6 4 6-4M10 4l2 1.5L14 4" stroke="currentColor" strokeWidth="2.8" /></svg>;
+    case "toutiao":
+    case "baijiahao":
+    case "tieba":
+    case "douban":
+    case "csdn":
+      return <svg {...common}><text x="12" y="12.5" textAnchor="middle" dominantBaseline="central"
+        fill="currentColor" fontSize="18" fontWeight="800" fontFamily="system-ui, 'Microsoft YaHei', sans-serif">
+        {{ toutiao: "头", baijiahao: "百", tieba: "贴", douban: "豆", csdn: "C" }[platform]}
+      </text></svg>;
     case "wechat_mp":
       return (
         <svg {...common}>

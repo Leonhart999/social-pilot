@@ -25,6 +25,19 @@
   width: 100%;
 }
 
+.rail-section:first-child {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.rail-section:first-child .rail-btn,
+.rail-section:not(:first-child),
+.rail-footer {
+  flex-shrink: 0;
+}
+
 .rail-divider {
   width: 28px;
   height: 1px;

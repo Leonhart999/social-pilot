@@ -1,5 +1,23 @@
+import { pageContextScript, trustedPage } from "./handoff.mjs";
+
 export async function checkAuthInView(platform, wc, cfg) {
   const currentUrl = wc.getURL() || "";
+  if (cfg.manualHandoff) {
+    const signedOut = { ok: true, loggedIn: false, loaded: true };
+    if (!trustedPage(cfg, currentUrl)) return signedOut;
+    try {
+      const result = await wc.executeJavaScript(`((page) => {
+        if (!page) return null;
+        const el = page.profile;
+        const name = (el.getAttribute("alt") || el.textContent || "").trim().slice(0, 60);
+        const handle = /^(avatar|头像|用户头像)$/i.test(name) ? null : name || null;
+        return { handle, url: page.url };
+      })(${pageContextScript(cfg)})`);
+      return result && currentUrl === wc.getURL() ? { ...signedOut, ...result, loggedIn: true } : signedOut;
+    } catch {
+      return { ...signedOut, ok: false, error: "Cannot verify this page. Sign in and complete verification first." };
+    }
+  }
   const onLoginPage = (cfg.loginUrlHints || []).some((h) => currentUrl.toLowerCase().includes(h));
   if (onLoginPage) {
     return { ok: true, loggedIn: false, loaded: true, url: currentUrl };

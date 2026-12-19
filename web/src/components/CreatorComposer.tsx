@@ -3,10 +3,26 @@ import { Plus, Trash2 } from "lucide-react";
 import type { PlatformId, PostDraft } from "../api";
 import { formatPlatformName, MESSAGES, translateStatus } from "../i18n";
 import { Icons, PlatformIcon } from "../platforms";
-import { isDemoAccount, platformOrder } from "../workspace";
+import { draftText, isDemoAccount, platformOrder } from "../workspace";
 import { PlatformPreview } from "./PlatformPreview";
 import type { PromoStudioViewProps } from "./PromoStudioView";
 import { useComposition } from "./useComposition";
+
+function truncateByGrapheme(text: string, maxLength: number): string {
+  const Segmenter = (Intl as typeof Intl & { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  if (typeof Segmenter === "function") {
+    const segmenter = new Segmenter(undefined, { granularity: "grapheme" });
+    let result = "";
+    let count = 0;
+    for (const { segment } of segmenter.segment(text)) {
+      if (count >= maxLength) break;
+      result += segment;
+      count += 1;
+    }
+    return result;
+  }
+  return Array.from(text).slice(0, maxLength).join("");
+}
 
 export default function CreatorComposer({
   lang,
@@ -74,7 +90,7 @@ export default function CreatorComposer({
         setResults([draft]);
       } else {
         const generatedDrafts = await onGeneratePromo({
-          title: title.trim() || summary.trim().slice(0, 48),
+          title: title.trim() || truncateByGrapheme(summary.trim(), 48),
           summary: summary.trim(),
           url: url.trim() || undefined,
           highlights,
@@ -320,13 +336,7 @@ export default function CreatorComposer({
                     </button>
                     <button
                       className="mac-btn sm subtle"
-                      onClick={() =>
-                        onCopyText(
-                          [d.title, d.body, d.tags.map((t) => `#${t}`).join(" ")]
-                            .filter(Boolean)
-                            .join("\n\n"),
-                        )
-                      }
+                      onClick={() => onCopyText(draftText(d))}
                     >
                       {zh ? "复制" : "Copy"}
                     </button>

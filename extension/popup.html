@@ -145,6 +145,10 @@
       min-width: 0;
     }
 
+    .badge[hidden] {
+      display: none;
+    }
+
     .badge {
       display: inline-flex;
       align-items: center;
@@ -343,13 +347,14 @@
         <span id="current-platform-badge" class="badge" hidden></span>
         <span id="current-tab-title" class="tab-title">Inspecting active tab...</span>
       </div>
+      <p id="current-hint" class="muted"></p>
       <button id="toggle-current" class="btn-primary" type="button" disabled>Share this tab</button>
     </section>
 
     <section class="card" aria-label="Shared Tabs">
       <div class="section-label">Shared Tabs (<span id="shared-count">0</span>)</div>
       <ul id="shared-list" class="shared-list"></ul>
-      <p id="shared-empty" class="muted">No tabs shared yet. Share a Xiaohongshu, Zhihu, or Bilibili tab above.</p>
+      <p id="shared-empty" class="muted">No tabs shared. Share one tab per platform for this browser session.</p>
     </section>
 
     <section class="card" aria-label="Server Configuration">

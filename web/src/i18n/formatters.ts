@@ -1,3 +1,6 @@
+import { MANUAL_REVIEW_WARNING } from "../../../src/shared/platform-rules";
+import { MESSAGES } from "./messages";
+import type { PlatformId } from "../api";
 import type { Locale, Messages } from "./types";
 
 export function translateStatus(t: Messages, value?: string | null): string {
@@ -5,29 +8,12 @@ export function translateStatus(t: Messages, value?: string | null): string {
   return t.statusMap[value] ?? value;
 }
 
-const PLATFORM_DISPLAY_NAMES: Record<Locale, Record<string, string>> = {
-  zh: {
-    bilibili: "B站",
-    xiaohongshu: "小红书",
-    zhihu: "知乎",
-    wechat_mp: "微信公众号",
-    x: "X",
-    bluesky: "Bluesky",
-  },
-  en: {
-    bilibili: "Bilibili",
-    xiaohongshu: "Xiaohongshu",
-    zhihu: "Zhihu",
-    wechat_mp: "WeChat MP",
-    x: "X",
-    bluesky: "Bluesky",
-  },
-};
-
 export function formatPlatformName(lang: "zh" | "en", platform: string): string {
   if (!platform) return "";
   const key = platform.trim().toLowerCase();
-  return PLATFORM_DISPLAY_NAMES[lang][key] ?? platform;
+  if (key === "x") return "X";
+  const labels = MESSAGES[lang].platforms;
+  return Object.hasOwn(labels, key) ? labels[key as PlatformId].name : platform;
 }
 
 const APPROVAL_TIER_LABELS: Record<Locale, Record<string, string>> = {
@@ -84,7 +70,7 @@ export function formatApprovalSummary(
   item: { actionType: string; platform: string; summary: string },
 ): string {
   const summary = item.summary ?? "";
-  const publishMatch = /^Publish\s+(\w+)\s+post:\s*(.+)$/.exec(summary);
+  const publishMatch = /^Publish\s+(\w+)\s+post:\s*([\s\S]+)$/.exec(summary);
   if (publishMatch) {
     const platformName = formatPlatformName(lang, publishMatch[1] || item.platform);
     const rest = publishMatch[2];
@@ -93,7 +79,7 @@ export function formatApprovalSummary(
       : `Publish ${platformName} post: ${rest}`;
   }
 
-  const replyMatch = /^Reply\s+to\s+(.+?)\s+on\s+(\w+):\s*(.+)$/.exec(summary);
+  const replyMatch = /^Reply\s+to\s+(.+?)\s+on\s+(\w+):\s*([\s\S]+)$/.exec(summary);
   if (replyMatch) {
     const author = replyMatch[1];
     const platformName = formatPlatformName(lang, replyMatch[2] || item.platform);
@@ -161,15 +147,85 @@ export function formatErrorMessage(
       : `Request failed (${reqFailedMatch[1]})`;
   }
 
+  if (lang === "zh") {
+    const lengthMatch = /^(Title|Body) length \((\d+)\) exceeds .+ limit of (\d+) characters/i.exec(raw);
+    if (lengthMatch) {
+      return `${lengthMatch[1].toLowerCase() === "title" ? "标题" : "正文"}超过字数限制（${lengthMatch[2]} / ${lengthMatch[3]}）。`;
+    }
+    if (/demo account|simulated account/i.test(raw)) {
+      return "模拟账号仅用于本地演练，不可填入真实浏览器，请先切换为真实账号。";
+    }
+    if (/Draft account changed|Comment account does not match|different account|account that owns this draft/i.test(raw)) {
+      return "草稿或评论所属账号与当前账号不一致，请先切换账号或核对后再试。";
+    }
+    if (/Open the platform's HTTPS publishing page and sign in/i.test(raw)) {
+      return "请先在内置网页打开该平台的发布页并完成登录，再重试填入。";
+    }
+    if (/Open the original comment on the platform and sign in/i.test(raw)) {
+      return "请先在平台页面登录并打开原评论，再复制回复。";
+    }
+    if (/Complete verification/i.test(raw)) {
+      return "请先在平台页面完成安全验证后再试。";
+    }
+    if (/Sign in and complete verification|Cannot verify this page|Check login or verification|Check your login|Sign in on the platform|Sign in and open the platform page/i.test(raw)) {
+      return "请先在平台页面完成登录与安全验证后再试。";
+    }
+    if (/already has content|is not empty or did not accept/i.test(raw)) {
+      return "发布页编辑器已有内容或未完整接收草稿，请先清空或打开空白草稿后再试。";
+    }
+    if (/did not retain the full post/i.test(raw)) {
+      return "编辑器未完整保留正文内容，请在网页中手动核对。";
+    }
+    if (/editor changed/i.test(raw)) {
+      return "填入过程中编辑器状态发生变化，请在网页中手动核对并重试。";
+    }
+    if (/select a video.*caption editor opens/i.test(raw)) {
+      return "请先在平台发布页选择视频，待标题和正文输入框出现后再重试填入。";
+    }
+    if (/Video selected\. Fill the post body/i.test(raw)) {
+      return "已选择视频，请待编辑区出现后再填入正文。";
+    }
+    if (/Check the selected video or upload/i.test(raw)) {
+      return "请检查已选视频或在网页中手动上传后再试。";
+    }
+    if (/Add the remaining attachments manually/i.test(raw)) {
+      return "其余附件请在平台网页中手动添加。";
+    }
+    if (/No existing local files provided/i.test(raw)) {
+      return "未找到可用的本地附件文件。";
+    }
+    if (/empty post editor|new post editor|empty composer/i.test(raw)) {
+      return "请先打开发布页并点击空白正文输入框，再重试填入。";
+    }
+    if (/empty reply|matching reply editor/i.test(raw)) {
+      return "请先打开原评论并点击空白回复输入框，再重试。";
+    }
+    if (/nonempty post body is required/i.test(raw)) {
+      return "请先填写正文内容；附件可在平台网页中手动上传。";
+    }
+    if (/Check the post editor before retrying/i.test(raw)) {
+      return "请检查发布页编辑器状态后再重试。";
+    }
+    if (/Failed to fill draft in embedded browser/i.test(raw)) {
+      return "内置网页自动填入失败，请在发布页核对后手动操作。";
+    }
+  }
+
   return raw;
 }
 
 export function formatWarningText(lang: "zh" | "en", warning: string): string {
   if (lang !== "zh") return warning;
 
+  if (warning === MANUAL_REVIEW_WARNING) {
+    return "仅填入网页，请核对后手动发布。";
+  }
+  if (warning.includes("Check the site's external link policy")) return "正文含外链，发布前请确认平台是否允许。";
   if (/draft-only/i.test(warning)) {
     return "该平台仅支持推送到草稿箱，请在平台后台确认发布。";
   }
+  const length = /^(Title|Body) length \((\d+)\) exceeds .+ limit of (\d+) characters/.exec(warning);
+  if (length) return `${length[1] === "Title" ? "标题" : "正文"}超过字数限制（${length[2]} / ${length[3]}）。`;
   const titleExceeds = /Title exceeds (\d+)/i.exec(warning);
   if (titleExceeds) {
     return `标题超过 ${titleExceeds[1]} 字上限，建议精简。`;
@@ -229,6 +285,7 @@ const AUDIT_ACTION_LABELS: Record<Locale, Record<string, string>> = {
     "account.delete": "删除账号",
     "post.publish": "发布/推送内容",
     "comment.reply": "回复评论",
+    "comment.handoff": "回复待手动发送",
     "inbox.sync": "同步评论",
     "inbox.triage": "评论分诊",
     "inbox.injection_blocked": "拦截注入威胁",
@@ -247,6 +304,7 @@ const AUDIT_ACTION_LABELS: Record<Locale, Record<string, string>> = {
     "account.delete": "Delete Account",
     "post.publish": "Publish / Push Post",
     "comment.reply": "Reply to Comment",
+    "comment.handoff": "Reply Awaiting Manual Send",
     "inbox.sync": "Sync Comments",
     "inbox.triage": "Triage Comments",
     "inbox.injection_blocked": "Injection Blocked",

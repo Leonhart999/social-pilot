@@ -1,6 +1,7 @@
 import type { ApprovalItem, InboxComment, PostDraft } from "../shared/types.js";
 import type { SocialPilotService } from "./service.js";
 import { logAudit } from "./helpers.js";
+import { requiresBrowserHandoff, draftLengthErrors } from "../shared/platform-rules.js";
 
 export function listApprovals(service: SocialPilotService, status?: ApprovalItem["status"]): ApprovalItem[] {
   const all = service.store.approvalQueue.list();
@@ -48,6 +49,11 @@ export async function approveAction(
       throw new Error("Cannot approve an L2_BLOCKED draft.");
     }
 
+    const handoffOnly = requiresBrowserHandoff(item.platform);
+    if (handoffOnly) {
+      const [violation] = draftLengthErrors(item.platform, draft.title, draft.body, draft.tags);
+      if (violation) throw new Error(violation);
+    }
     if (service.shouldUseEmbeddedAdapter(account)) {
       const accountKey = service.resolveAccountKey(account);
       const openRes = await service.embeddedAdapter!.openPlatform(item.platform, undefined, accountKey);
@@ -85,12 +91,13 @@ export async function approveAction(
         },
         accountKey
       );
-      if (fillRes.ok && (fillRes.bodyFilled || fillRes.titleFilled || fillRes.mediaInjected || fillRes.submitted)) {
+      const submitted = !handoffOnly && !!fillRes.submitted;
+      if (fillRes.ok && (fillRes.bodyFilled || (!handoffOnly && (fillRes.titleFilled || fillRes.mediaInjected || submitted)))) {
         const updatedDraft: PostDraft = {
           ...draft,
-          status: fillRes.submitted ? "published" : "draft_pushed",
+          status: submitted ? "published" : "draft_pushed",
           externalUrl: fillRes.url ?? draft.externalUrl,
-          publishedAt: fillRes.submitted ? now : null,
+          publishedAt: submitted ? now : null,
           updatedAt: now,
         };
         service.store.drafts.update(updatedDraft);
@@ -98,7 +105,11 @@ export async function approveAction(
         const updatedApproval: ApprovalItem = {
           ...item,
           status: "executed",
-          payloadJson: { ...item.payloadJson, handoff: !fillRes.submitted },
+          payloadJson: {
+            ...item.payloadJson, handoff: !submitted,
+            ...(handoffOnly && draft.title && !fillRes.titleFilled && { needsTitle: true }),
+            ...(handoffOnly && draft.mediaPaths.length > (fillRes.mediaInjected ?? 0) && { needsMedia: true }),
+          },
           decisionNote: decisionNote ?? null,
           decidedAt: now,
           executedAt: now,
@@ -159,7 +170,11 @@ export async function approveAction(
     const updatedApproval: ApprovalItem = {
       ...item,
       status: res.ok ? "executed" : "failed",
-      payloadJson: { ...item.payloadJson, delivery: res.mode },
+      payloadJson: {
+        ...item.payloadJson, delivery: res.mode, handoff: res.ok && handoffOnly && res.mode === "draft_pushed",
+        ...(res.needsTitle && { needsTitle: true }),
+        ...(res.needsMedia && { needsMedia: true }),
+      },
       decisionNote: decisionNote ?? null,
       decidedAt: now,
       executedAt: res.ok ? now : null,
@@ -191,8 +206,9 @@ export async function approveAction(
 
   if (service.shouldUseEmbeddedAdapter(account)) {
     const accountKey = service.resolveAccountKey(account);
-    const res = service.embeddedAdapter!.replyComment
-      ? await service.embeddedAdapter!.replyComment(
+    const adapter = service.embeddedAdapter!;
+    const res = adapter.replyComment
+      ? await adapter.replyComment(
           item.platform,
           {
             externalPostId: comment.externalPostId,
@@ -240,10 +256,11 @@ export async function approveAction(
     };
     service.store.inboxComments.update(updatedComment);
 
+    const replyCopied = Boolean(adapter.replyComment && "mode" in res && res.mode === "embedded_handoff");
     const updatedApproval: ApprovalItem = {
       ...item,
       status: "executed",
-      payloadJson: { ...item.payloadJson, replyText, handoff: true },
+      payloadJson: { ...item.payloadJson, replyText, handoff: true, replyCopied },
       decisionNote: decisionNote ?? null,
       decidedAt: now,
       executedAt: now,
@@ -267,7 +284,8 @@ export async function approveAction(
   const res = await provider.replyComment(account, comment, replyText);
   const updatedComment: InboxComment = {
     ...comment,
-    status: res.ok ? (res.mode === "simulated" ? "triaged" : "replied") : comment.status,
+    status: res.ok ? (res.mode === "simulated" ? "triaged" : res.mode) : comment.status,
+    suggestedReply: res.ok && res.mode === "reply_handoff" ? replyText : comment.suggestedReply,
     repliedText: res.ok && res.mode === "replied" ? replyText : comment.repliedText,
     repliedAt: res.ok && res.mode === "replied" ? now : comment.repliedAt,
     updatedAt: now,
@@ -277,7 +295,7 @@ export async function approveAction(
   const updatedApproval: ApprovalItem = {
     ...item,
     status: res.ok ? "executed" : "failed",
-    payloadJson: { ...item.payloadJson, replyText, delivery: res.mode },
+    payloadJson: { ...item.payloadJson, replyText, delivery: res.mode, handoff: res.ok && res.mode === "reply_handoff" },
     decisionNote: decisionNote ?? null,
     decidedAt: now,
     executedAt: res.ok ? now : null,
@@ -285,7 +303,7 @@ export async function approveAction(
   service.store.approvalQueue.update(updatedApproval);
   logAudit(service.store, {
     actor: "user",
-    action: "comment.reply",
+    action: res.mode === "reply_handoff" ? "comment.handoff" : "comment.reply",
     platform: item.platform,
     targetId: comment.id,
     status: res.ok ? "ok" : "error",

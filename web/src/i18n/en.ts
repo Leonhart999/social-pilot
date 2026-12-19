@@ -165,6 +165,16 @@ export const en: Messages = {
   noticeSavedPersona: "Voice & style saved.",
 
   platforms: {
+    weibo: { name: "Weibo", shortName: "Weibo", ruleHint: "Feed · #topic#", description: "Review topics in the home feed composer." },
+    douyin: { name: "Douyin", shortName: "Douyin", ruleHint: "Video · Title ≤30", description: "Upload the video before filling the title, caption and topics." },
+    kuaishou: { name: "Kuaishou", shortName: "Kuaishou", ruleHint: "Video · Caption ≤500", description: "Upload the video first. The title goes in the caption." },
+    wechat_channels: { name: "WeChat Channels", shortName: "Channels", ruleHint: "Video · Title ≤16", description: "Upload in Channels Assistant, then check the short title and caption." },
+    toutiao: { name: "Toutiao", shortName: "Toutiao", ruleHint: "Article · Title ≤30", description: "Use the article editor. Check the cover and category." },
+    baijiahao: { name: "Baijiahao", shortName: "Baijiahao", ruleHint: "Article · Title ≤30", description: "Choose a cover and category in the article editor." },
+    douban: { name: "Douban", shortName: "Douban", ruleHint: "Broadcast · Body ≤2000", description: "The home feed composer includes the title in the body." },
+    tieba: { name: "Baidu Tieba", shortName: "Tieba", ruleHint: "Topic · Title ≤30", description: "Enter a forum and open a new topic first." },
+    csdn: { name: "CSDN", shortName: "CSDN", ruleHint: "Markdown · Title ≤100", description: "Check code blocks and select tags in the Markdown editor." },
+    juejin: { name: "Juejin", shortName: "Juejin", ruleHint: "Markdown · Title ≤80", description: "Check formatting and select a category and tags in the Markdown editor." },
     x: {
       name: "X (Twitter)",
       shortName: "X",

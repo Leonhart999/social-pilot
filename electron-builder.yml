@@ -10,6 +10,7 @@ files:
   - dist/**/*
   - web/dist/**/*
   - desktop/electron/**/*
+  - extension/platforms-cn.js
   - package.json
   - node_modules/**/*
   - "!node_modules/electron/**"

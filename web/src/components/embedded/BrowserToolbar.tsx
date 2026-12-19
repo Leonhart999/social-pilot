@@ -1,4 +1,6 @@
 import { ArrowLeft,ArrowRight,Loader2,Minus,Plus,RotateCw } from "lucide-react";
+import { requiresBrowserHandoff } from "../../../../src/shared/platform-rules";
+import { isVideoFirst } from "./shortcuts";
 import type { createBrowserActions } from "./browserActions";
 import type { useEmbeddedBrowserSession } from "./useEmbeddedBrowserSession";
 
@@ -129,13 +131,17 @@ export function BrowserToolbar({
             </button>
           </>
         )}
-        <button
-          className="mac-btn sm"
-          disabled={working || hibernated}
-          onClick={() => void handleInjectMedia()}
-        >
-          {isZh ? "传视频/图" : "Upload Media"}
-        </button>
+        {(!requiresBrowserHandoff(platform) || isVideoFirst(platform)) && (
+          <button
+            className="mac-btn sm"
+            disabled={working || hibernated}
+            onClick={() => void handleInjectMedia()}
+          >
+            {requiresBrowserHandoff(platform)
+              ? isZh ? "选择视频" : "Select video"
+              : isZh ? "传视频/图" : "Upload Media"}
+          </button>
+        )}
         <button
           className="mac-btn sm"
           disabled={working || hibernated}

@@ -6,6 +6,7 @@ import { RedNotePreview } from "./preview/RedNotePreview";
 import { ZhihuPreview } from "./preview/ZhihuPreview";
 import { BilibiliPreview } from "./preview/BilibiliPreview";
 import { WechatPreview } from "./preview/WechatPreview";
+import { BrowserDraftPreview } from "./preview/BrowserDraftPreview";
 
 export interface PlatformPreviewProps {
   platform: PlatformId;
@@ -26,7 +27,8 @@ export function PlatformPreview(props: PlatformPreviewProps) {
     case "xiaohongshu": return <RedNotePreview {...model} />;
     case "zhihu": return <ZhihuPreview {...model} />;
     case "bilibili": return <BilibiliPreview {...model} />;
-    default: return <WechatPreview {...model} />;
+    case "wechat_mp": return <WechatPreview {...model} />;
+    default: return <BrowserDraftPreview {...model} />;
   }
 }
 

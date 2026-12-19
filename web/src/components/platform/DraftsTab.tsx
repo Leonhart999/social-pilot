@@ -4,6 +4,7 @@ formatWarningText,
 translateStatus
 } from "../../i18n";
 import { Icons } from "../../platforms";
+import { draftText } from "../../workspace";
 import { getCreatorDraftStatus } from "./status";
 import type { usePlatformModuleView } from "./usePlatformModuleView";
 
@@ -96,13 +97,7 @@ export function DraftsTab({
                       {onCopyText && (
                         <button
                           className="mac-btn subtle"
-                          onClick={() =>
-                            onCopyText(
-                              [d.title, d.body, d.tags.map((tg) => `#${tg.replace(/^#/, "")}`).join(" ")]
-                                .filter(Boolean)
-                                .join("\n\n")
-                            )
-                          }
+                          onClick={() => onCopyText(draftText(d))}
                         >
                           <Icons.Copy size={12} />
                           <span>{isPro ? (isZh ? "复制" : "Copy") : isZh ? "复制文案" : "Copy Text"}</span>

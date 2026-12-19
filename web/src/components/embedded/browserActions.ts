@@ -1,4 +1,7 @@
+import { requiresBrowserHandoff, draftLengthErrors } from "../../../../src/shared/platform-rules";
+import { formatErrorMessage, formatWarningText } from "../../i18n";
 import { api } from "../../api";
+import { isDemoAccount } from "../../workspace";
 import type { useEmbeddedBrowserSession } from "./useEmbeddedBrowserSession";
 
 type Session = ReturnType<typeof useEmbeddedBrowserSession>;
@@ -7,7 +10,16 @@ export function createBrowserActions({
   selectedDraft, account, platform, onNotify, isZh, setWorking, effectiveSessionKey,
   onRefreshData, setHibernated,
 }: Session["actions"], bridge: NonNullable<Session["bridge"]>) {
+  const lang = isZh ? "zh" : "en";
+  const demoBlockedMessage = isZh
+    ? "模拟账号仅用于本地演练，不可填入真实浏览器，请先切换为真实账号。"
+    : "Demo accounts are for local simulation only and cannot fill the real browser. Switch to a real account first.";
+
   const handleFillDraft = async () => {
+    if (account && isDemoAccount(account)) {
+      onNotify(demoBlockedMessage);
+      return;
+    }
     if (selectedDraft && (!account || selectedDraft.platform !== platform || selectedDraft.accountId !== account.id)) {
       onNotify(isZh ? "请切换到草稿所属账号。" : "Switch to the account that owns this draft.");
       return;
@@ -15,6 +27,14 @@ export function createBrowserActions({
     if (!selectedDraft) {
       onNotify(isZh ? "当前平台还没有草稿，先去「发新内容」写一条吧。" : "No draft for this platform yet.");
       return;
+    }
+    if (requiresBrowserHandoff(platform)) {
+      const [violation] = draftLengthErrors(platform, selectedDraft.title, selectedDraft.body, selectedDraft.tags);
+      if (selectedDraft.approvalTier === "L2_BLOCKED" || violation) {
+        onNotify(violation ? formatWarningText(lang, violation)
+          : isZh ? "草稿已被拦截，请先修改。" : "Edit the blocked draft before filling.");
+        return;
+      }
     }
     setWorking(true);
     try {
@@ -29,7 +49,7 @@ export function createBrowserActions({
         effectiveSessionKey
       );
       if (!res.ok) {
-        onNotify(res.error || (isZh ? "填入失败" : "Fill failed"));
+        onNotify(res.error ? formatErrorMessage(lang, res.error, true) : (isZh ? "填入失败" : "Fill failed"));
         return;
       }
       const parts: string[] = [];
@@ -38,6 +58,12 @@ export function createBrowserActions({
       }
       if (res.titleFilled) parts.push(isZh ? "已填标题" : "title filled");
       if (res.bodyFilled) parts.push(isZh ? "已填正文" : "body filled");
+      if (requiresBrowserHandoff(platform) && res.bodyFilled) {
+        if (selectedDraft.title && !res.titleFilled) parts.push(isZh ? "请补填标题" : "add the title manually");
+        if ((selectedDraft.mediaPaths?.length ?? 0) > (res.mediaInjected ?? 0)) {
+          parts.push(isZh ? "请在网页核对并补充附件" : "check and add remaining media on the site");
+        }
+      }
 
       if (parts.length > 0) {
         onNotify(
@@ -58,9 +84,13 @@ export function createBrowserActions({
   };
 
   const handleInjectMedia = async () => {
+    if (account && isDemoAccount(account)) {
+      onNotify(demoBlockedMessage);
+      return;
+    }
     setWorking(true);
     try {
-      const picked = await bridge.pickFiles("any");
+      const picked = await bridge.pickFiles(requiresBrowserHandoff(platform) ? "video" : "any");
       if (!picked.ok || picked.canceled || !picked.paths.length) return;
       const res = await bridge.fillDraft(platform, { mediaPaths: picked.paths }, effectiveSessionKey);
       if (res.mediaInjected && res.mediaInjected > 0) {
@@ -70,11 +100,13 @@ export function createBrowserActions({
             : `Injected ${res.mediaInjected} local media file(s).`
         );
       } else {
+        const rawErr = res.error || res.mediaReason;
         onNotify(
-          res.mediaReason ||
-            (isZh
-              ? "当前页面未检测到上传框，请先切到发布/投稿页面再试。"
-              : "No file upload input detected on this page.")
+          rawErr
+            ? formatErrorMessage(lang, rawErr, true)
+            : (isZh
+                ? "当前页面未检测到上传框，请先切到发布/投稿页面再试。"
+                : "No file upload input detected on this page.")
         );
       }
     } finally {
@@ -87,7 +119,7 @@ export function createBrowserActions({
     try {
       const res = await bridge.syncComments(platform, effectiveSessionKey);
       if (!res.ok) {
-        onNotify(res.error || (isZh ? "抓取评论失败" : "Failed to read comments"));
+        onNotify(res.error ? formatErrorMessage(lang, res.error, true) : (isZh ? "抓取评论失败" : "Failed to read comments"));
         return;
       }
       if (!res.comments.length) {

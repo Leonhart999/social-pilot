@@ -1,17 +1,8 @@
 import type React from "react";
-import type { PlatformId } from "../../api";
+import { formatPlatformName } from "../../i18n";
 import { PLATFORM_META, PlatformIcon } from "../../platforms";
 import type { PlatformPreviewProps } from "../PlatformPreview";
 import { TOKENS } from "./elements";
-
-const PLATFORM_ZH_NAMES: Record<PlatformId, string> = {
-  x: "X (Twitter)",
-  bluesky: "Bluesky",
-  xiaohongshu: "小红书",
-  zhihu: "知乎",
-  bilibili: "哔哩哔哩",
-  wechat_mp: "微信公众号",
-};
 
 export function createPreviewModel({
   platform,
@@ -24,7 +15,7 @@ export function createPreviewModel({
   lang,
 }: PlatformPreviewProps) {
   const meta = PLATFORM_META[platform];
-  const platformLabel = lang === "zh" ? PLATFORM_ZH_NAMES[platform] : meta.name;
+  const platformLabel = formatPlatformName(lang, platform);
   const resolvedAuthor =
     authorName?.trim() || (lang === "zh" ? "SocialPilot 创作者" : "SocialPilot Creator");
   const resolvedHandle =

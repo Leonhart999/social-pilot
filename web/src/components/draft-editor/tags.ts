@@ -1,7 +1,7 @@
 
 
 export function normalizeTag(raw: string): string {
-  const cleaned = raw.trim().replace(/^#+/, "");
+  const cleaned = raw.trim().replace(/^#+|#+$/g, "");
   return cleaned ? `#${cleaned}` : "";
 }
 

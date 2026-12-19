@@ -1,4 +1,5 @@
 import type { PlatformId } from "../shared/types.js";
+import { PLATFORM_RULES } from "../shared/platform-rules.js";
 import type { SocialProvider } from "./base.js";
 import type { BridgeWsHub } from "./bridge-hub.js";
 import { BrowserBridgeProvider } from "./browser-bridge-provider.js";
@@ -31,8 +32,10 @@ export function createDefaultProviderRegistry(bridgeHub: BridgeWsHub): ProviderR
   registry.register(new OfficialXProvider());
   registry.register(new OfficialBlueskyProvider());
   registry.register(new OfficialWeChatMpProvider());
-  registry.register(new BrowserBridgeProvider("xiaohongshu", bridgeHub));
-  registry.register(new BrowserBridgeProvider("zhihu", bridgeHub));
-  registry.register(new BrowserBridgeProvider("bilibili", bridgeHub));
+  for (const rule of Object.values(PLATFORM_RULES)) {
+    if (rule.defaultChannel === "browser_bridge") {
+      registry.register(new BrowserBridgeProvider(rule.platform, bridgeHub));
+    }
+  }
   return registry;
 }

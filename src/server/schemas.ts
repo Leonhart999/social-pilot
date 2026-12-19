@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALL_PLATFORMS } from "../shared/platform-rules.js";
+import { ALL_PLATFORMS, requiresBrowserHandoff } from "../shared/platform-rules.js";
 import type { PlatformId } from "../shared/types.js";
 
 export const PlatformEnum = z.enum(ALL_PLATFORMS as [PlatformId, ...PlatformId[]]);
@@ -31,6 +31,7 @@ export const CommentStatusEnum = z.enum([
   "new",
   "triaged",
   "reply_pending_approval",
+  "reply_handoff",
   "replied",
   "ignored",
   "blocked",
@@ -43,6 +44,9 @@ export const AccountUpsertSchema = z.object({
   displayName: z.string().min(1),
   channel: z.enum(["official_api", "browser_bridge"]).optional(),
   configJson: z.record(z.unknown()).optional(),
+}).refine((input) => input.channel !== "official_api" || !requiresBrowserHandoff(input.platform), {
+  message: "This platform requires the browser bridge or embedded desktop browser.",
+  path: ["channel"],
 });
 
 export const PersonaCreateSchema = z.object({

@@ -1,8 +1,10 @@
+importScripts("platforms-cn.js");
+
 const DEFAULT_BRIDGE_URL = "ws://127.0.0.1:4318/bridge";
 const HEARTBEAT_INTERVAL_MS = 25000;
 const MAX_RETRY_MS = 60000;
 
-const HOSTS = {
+const LEGACY_HOSTS = {
   xiaohongshu: "xiaohongshu.com",
   zhihu: "zhihu.com",
   bilibili: "bilibili.com"
@@ -28,9 +30,11 @@ function detectPlatform(url) {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return null;
+    const exact = Object.values(globalThis.SocialPilotCN).find((cfg) => cfg.matchHosts.includes(parsed.hostname));
+    if (exact) return parsed.port || parsed.username || parsed.password ? null : exact.platform;
     return (
-      Object.keys(HOSTS).find(
-        (key) => parsed.hostname === HOSTS[key] || parsed.hostname.endsWith(`.${HOSTS[key]}`)
+      Object.keys(LEGACY_HOSTS).find(
+        (key) => parsed.hostname === LEGACY_HOSTS[key] || parsed.hostname.endsWith(`.${LEGACY_HOSTS[key]}`)
       ) || null
     );
   } catch {
@@ -104,7 +108,7 @@ async function getSharedTabs() {
 }
 
 async function callTab(tab, method, params) {
-  return chrome.tabs.sendMessage(tab.id, { kind: "platform", method, params });
+  return chrome.tabs.sendMessage(tab.id, { kind: "platform", platform: detectPlatform(tab.url), method, params });
 }
 
 function stopHeartbeat() {
@@ -245,7 +249,8 @@ async function connect(force = false) {
 
       let result;
       try {
-        if (!SUPPORTED_METHODS.has(msg.method) || !Object.hasOwn(HOSTS, msg.platform)) {
+        if (!SUPPORTED_METHODS.has(msg.method) || typeof msg.platform !== "string" ||
+            !(Object.hasOwn(LEGACY_HOSTS, msg.platform) || Object.hasOwn(globalThis.SocialPilotCN, msg.platform))) {
           throw new Error("Unsupported RPC.");
         }
         const matches = (await getSharedTabs()).filter(
@@ -303,6 +308,7 @@ async function buildPopupStatus() {
       windowId: activeTab?.windowId ?? null,
       platform: activePlatform,
       supported: Boolean(activePlatform),
+      videoFirst: Boolean(globalThis.SocialPilotCN[activePlatform]?.videoFirst),
       shared: currentShared,
       title: activeTab?.title || "",
       url: activeTab?.url || ""
@@ -335,7 +341,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const platform = detectPlatform(activeTab?.url);
       if (!activeTab || !platform) {
-        throw new Error("Open a Xiaohongshu, Zhihu, or Bilibili tab to share.");
+        throw new Error("Open a supported platform tab to share.");
       }
 
       let { enabledTabs = [] } = await chrome.storage.session.get("enabledTabs");

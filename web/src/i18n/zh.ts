@@ -165,6 +165,16 @@ export const zh: Messages = {
   noticeSavedPersona: "说话风格已保存。",
 
   platforms: {
+    weibo: { name: "微博", shortName: "微博", ruleHint: "动态 · #话题#", description: "在首页填写微博，核对话题后发布。" },
+    douyin: { name: "抖音", shortName: "抖音", ruleHint: "视频 · 标题≤30", description: "先上传视频，再填写标题、介绍和话题。" },
+    kuaishou: { name: "快手", shortName: "快手", ruleHint: "视频 · 描述≤500", description: "先上传视频，标题会合入作品描述。" },
+    wechat_channels: { name: "微信视频号", shortName: "视频号", ruleHint: "视频 · 短标题≤16", description: "在视频号助手上传视频，核对短标题和描述。" },
+    toutiao: { name: "今日头条", shortName: "头条", ruleHint: "文章 · 标题≤30", description: "使用头条号文章编辑器，核对封面和分类。" },
+    baijiahao: { name: "百家号", shortName: "百家号", ruleHint: "图文 · 标题≤30", description: "在百家号图文编辑器中选择封面和分类。" },
+    douban: { name: "豆瓣", shortName: "豆瓣", ruleHint: "广播 · 正文≤2000", description: "使用首页广播，标题会合入正文。" },
+    tieba: { name: "百度贴吧", shortName: "贴吧", ruleHint: "主题帖 · 标题≤30", description: "先进入目标贴吧，打开新主题编辑器。" },
+    csdn: { name: "CSDN", shortName: "CSDN", ruleHint: "Markdown · 标题≤100", description: "在 Markdown 编辑器核对代码块，发布前选择标签。" },
+    juejin: { name: "稀土掘金", shortName: "掘金", ruleHint: "Markdown · 标题≤80", description: "在 Markdown 编辑器核对排版，发布前选择分类和标签。" },
     x: {
       name: "X (推特)",
       shortName: "X",

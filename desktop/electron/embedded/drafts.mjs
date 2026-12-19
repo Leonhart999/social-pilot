@@ -1,10 +1,152 @@
 import path from "node:path";
 import { IMAGE_EXTS, VIDEO_EXTS } from "./media.mjs";
+import { pageContextScript, trustedPage } from "./handoff.mjs";
+
+// Serialized into the top-level document. A probe never sends the draft to the page.
+async function manualEditor(page, body, title) {
+  if (!page) return { error: "Sign in and complete verification on the platform first." };
+  const { cfg, visible, postField, allowed } = page;
+  function find(selectors) {
+    const nodes = new Set();
+    for (const selector of selectors) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (el.isContentEditable || el.CodeMirror || el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type === "text")) nodes.add(el);
+      }
+    }
+    // UEditor uses a same-origin iframe with a contenteditable body. Never run
+    // scripts in descendant frames or fall back to arbitrary editable elements.
+    if (selectors.some((s) => s.startsWith("body."))) {
+      for (const frame of document.querySelectorAll("iframe")) {
+        if (!visible(frame) || !postField(frame)) continue;
+        const el = frame.contentDocument?.body;
+        if (el?.isContentEditable && el.ownerDocument.defaultView.origin === location.origin && selectors.some((s) => el.matches(s))) nodes.add(el);
+      }
+    }
+    const candidates = [...nodes].filter((el) => visible(el) && postField(el));
+    return candidates.length === 1 ? candidates[0] : candidates.find((el) => el === document.activeElement);
+  }
+  const normalize = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u200b\ufeff]/g, "").replace(/\u00a0/g, " ").trim();
+  const read = (el) => normalize(el.CodeMirror?.getValue() ?? el.cmView?.view?.state.doc.toString() ?? el.value ?? el.innerText ?? el.textContent);
+  const empty = (el) => !read(el) && (el.CodeMirror || el.cmView?.view || !el.querySelector('img, video, audio, iframe, [contenteditable="false"], .cm-gap'));
+  const matches = (el, text) => {
+    if (!el.isConnected || !visible(el)) return false;
+    const actual = read(el);
+    if (!actual) return false;
+    const expected = normalize(text);
+    // Chromium 的 innerText 可能把同一个空段落读成多个换行；只对富文本回读做归一化。
+    if (el.isContentEditable && !el.CodeMirror && !el.cmView?.view) {
+      return actual.replace(/\n+/g, "\n") === expected.replace(/\n+/g, "\n");
+    }
+    return actual === expected;
+  };
+  async function insert(el, text) {
+    if (!empty(el) || !allowed() || el.CodeMirror?.getOption("readOnly") || el.cmView?.view?.state.readOnly) return false;
+    const doc = el.ownerDocument;
+    const win = doc.defaultView;
+    if (el.CodeMirror) {
+      el.CodeMirror.setValue(text);
+    } else if (el.cmView?.view) {
+      el.cmView.view.dispatch({ changes: { from: 0, insert: text } });
+    } else {
+      el.focus();
+      if (doc.activeElement !== el || !el.isConnected || !empty(el) || !allowed() || !postField(el)) return false;
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+        if (el.maxLength >= 0 && text.length > el.maxLength) return false;
+        const proto = el.tagName === "INPUT" ? win.HTMLInputElement.prototype : win.HTMLTextAreaElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value").set.call(el, text);
+        el.dispatchEvent(new win.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+        el.dispatchEvent(new win.Event("change", { bubbles: true }));
+      } else {
+        const range = doc.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        const selection = win.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        // Managed editors can consume a plain-text paste into their own model.
+        let handled = false;
+        if (win.DataTransfer && win.ClipboardEvent) {
+          const clipboardData = new win.DataTransfer();
+          clipboardData.setData("text/plain", text);
+          handled = !el.dispatchEvent(new win.ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+        }
+        if (!handled && doc.activeElement === el && empty(el) && allowed() && el.contains(selection.anchorNode)) {
+          doc.execCommand("insertText", false, text);
+        }
+      }
+    }
+    // Controlled editors may reject, truncate or reset input on the next render.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return allowed() && matches(el, text);
+  }
+
+  const editor = find(cfg.bodySelectors);
+  if (!editor) return { ready: false };
+  if (!empty(editor)) return { error: "The post editor already has content. Open an empty draft to avoid overwriting it." };
+  if (!body) return { ready: true };
+  if (!await insert(editor, body)) return { error: "The editor did not retain the full post. Review it manually." };
+  const heading = title && find(cfg.titleSelectors);
+  const titleFilled = Boolean(heading && heading !== editor && await insert(heading, title));
+  return { bodyFilled: allowed() && matches(editor, body), titleFilled, url: page.url };
+}
+
+async function fillManualDraft(manager, wc, cfg, draft, video, mediaCount) {
+  const result = { ok: false, bodyFilled: false, titleFilled: false, submitted: false, mediaInjected: 0 };
+  const fail = (error) => ({ ...result, error });
+  const title = typeof draft?.title === "string" ? draft.title.trim() : "";
+  let body = typeof draft?.body === "string" ? draft.body : "";
+  const mediaOnly = cfg.videoFirst && video && draft.body === undefined && !title && !draft.tags?.length;
+  if (!mediaOnly && !body.replace(/[\u200b\ufeff]/g, "").trim()) return fail("A nonempty post body is required. Upload attachments manually on the platform.");
+  if (!cfg.titleSelectors.length && title && title !== body) body = title + "\n\n" + body;
+  const tags = (Array.isArray(draft.tags) ? draft.tags : []).map((t) => String(t).trim().replace(/^#+|#+$/g, "")).filter(Boolean);
+  if (tags.length) body = body.trimEnd() + "\n\n" + tags.map((tag) => cfg.tagFormat.replace("tag", () => tag)).join(" ");
+  const run = (write = false) => {
+    if (!trustedPage(cfg, wc.getURL(), true)) return { error: "Open the platform's HTTPS publishing page and sign in before filling." };
+    const args = write ? `, ${JSON.stringify(body)}, ${JSON.stringify(title)}` : "";
+    return wc.executeJavaScript(`(${manualEditor})(${pageContextScript(cfg, true)}${args})`);
+  };
+  try {
+    let state = await run();
+    if (state.error) return fail(state.error);
+    if (cfg.videoFirst && video) {
+      const media = await manager.injectFilesViaCdp(wc, [video], { manual: cfg, preferKind: "video" });
+      result.mediaInjected = media.injected;
+    }
+    if (cfg.videoFirst && !result.mediaInjected) result.mediaReason = "Check the selected video or upload one manually before publishing.";
+    else if (mediaCount > result.mediaInjected) result.mediaReason = "Add the remaining attachments manually on the platform.";
+    if (mediaOnly) return fail(result.mediaReason || "Video selected. Fill the post body when the editor opens.");
+    if (result.mediaInjected) {
+      const deadline = Date.now() + 15000;
+      do {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        try {
+          state = await run();
+        } catch {
+          state = { ready: false };
+        }
+      } while (
+        !state.ready &&
+        (!state.error || (state.error === "Sign in and complete verification on the platform first." && trustedPage(cfg, wc.getURL(), true))) &&
+        Date.now() < deadline
+      );
+    }
+    if (state.error) return fail(state.error);
+    if (!state.ready) return fail(cfg.videoFirst
+      ? "Check the upload or select a video manually, then retry when the caption editor opens."
+      : "Open and focus an empty post editor on the publishing page, then retry.");
+    const filled = await run(true);
+    if (!filled.bodyFilled || !trustedPage(cfg, wc.getURL(), true)) return fail(filled.error || "Check the post editor before retrying.");
+    return { ...result, ok: true, bodyFilled: true, titleFilled: filled.titleFilled, tagsFilled: tags.length, url: filled.url };
+  } catch {
+    return fail("The editor changed or could not be filled. Check the page and retry manually.");
+  }
+}
 
 export async function fillDraftInView(manager, platform, draft, wc, cfg) {
   const allMedia = (Array.isArray(draft?.mediaPaths) ? draft.mediaPaths : [])
     .filter((p) => typeof p === "string" && p.trim());
   const videoFiles = allMedia.filter((p) => VIDEO_EXTS.has(path.extname(p.trim()).toLowerCase()));
+  if (cfg.manualHandoff) return fillManualDraft(manager, wc, cfg, draft, videoFiles[0], allMedia.length);
   const imageFiles = allMedia.filter((p) => IMAGE_EXTS.has(path.extname(p.trim()).toLowerCase()));
   const coverPath =
     typeof draft?.coverPath === "string" && draft.coverPath.trim()

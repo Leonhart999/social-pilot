@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SocialPilot Local Bridge",
   "version": "0.2.0",
-  "description": "Local browser bridge for SocialPilot supporting Xiaohongshu, Zhihu, and Bilibili draft filling and comment sync.",
+  "description": "Share selected tabs with local SocialPilot for comment sync and draft filling. You review and submit on the platform.",
   "permissions": [
     "alarms",
     "storage"
@@ -10,7 +10,19 @@
   "host_permissions": [
     "https://*.xiaohongshu.com/*",
     "https://*.zhihu.com/*",
-    "https://*.bilibili.com/*"
+    "https://*.bilibili.com/*",
+    "https://weibo.com/*",
+    "https://www.weibo.com/*",
+    "https://creator.douyin.com/*",
+    "https://cp.kuaishou.com/*",
+    "https://channels.weixin.qq.com/*",
+    "https://mp.toutiao.com/*",
+    "https://baijiahao.baidu.com/*",
+    "https://www.douban.com/*",
+    "https://tieba.baidu.com/*",
+    "https://editor.csdn.net/*",
+    "https://mp.csdn.net/*",
+    "https://juejin.cn/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -48,6 +60,27 @@
       "js": [
         "content-common.js",
         "content-bilibili.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://weibo.com/*",
+        "https://www.weibo.com/*",
+        "https://creator.douyin.com/*",
+        "https://cp.kuaishou.com/*",
+        "https://channels.weixin.qq.com/*",
+        "https://mp.toutiao.com/*",
+        "https://baijiahao.baidu.com/*",
+        "https://www.douban.com/*",
+        "https://tieba.baidu.com/*",
+        "https://editor.csdn.net/*",
+        "https://mp.csdn.net/*",
+        "https://juejin.cn/*"
+      ],
+      "js": [
+        "platforms-cn.js",
+        "content-common.js",
+        "content-cn.js"
       ]
     }
   ]

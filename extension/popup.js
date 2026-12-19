@@ -1,13 +1,24 @@
 const PLATFORM_LABELS = {
   xiaohongshu: "Xiaohongshu",
   zhihu: "Zhihu",
-  bilibili: "Bilibili"
+  bilibili: "Bilibili",
+  weibo: "Weibo",
+  douyin: "Douyin",
+  kuaishou: "Kuaishou",
+  wechat_channels: "WeChat Channels",
+  toutiao: "Toutiao",
+  baijiahao: "Baijiahao",
+  douban: "Douban Broadcast",
+  tieba: "Baidu Tieba",
+  csdn: "CSDN",
+  juejin: "Juejin"
 };
 
 const connectionPill = document.getElementById("connection-pill");
 const connectionText = document.getElementById("connection-text");
 const currentPlatformBadge = document.getElementById("current-platform-badge");
 const currentTabTitle = document.getElementById("current-tab-title");
+const currentHint = document.getElementById("current-hint");
 const toggleCurrentBtn = document.getElementById("toggle-current");
 const sharedCountEl = document.getElementById("shared-count");
 const sharedListEl = document.getElementById("shared-list");
@@ -55,12 +66,16 @@ function renderStatus(state) {
     currentPlatformBadge.hidden = false;
     currentPlatformBadge.textContent = formatPlatform(current.platform);
     currentTabTitle.textContent = current.title || current.url || "Supported tab";
+    currentHint.textContent = current.videoFirst
+      ? "Select your video on the platform first. Review the filled draft and publish manually."
+      : "Open an empty composer for drafts or a comment list for sync. Review and submit manually.";
     toggleCurrentBtn.disabled = false;
     toggleCurrentBtn.textContent = current.shared ? "Stop sharing" : "Share this tab";
     toggleCurrentBtn.className = current.shared ? "btn-danger" : "btn-primary";
   } else {
     currentPlatformBadge.hidden = true;
-    currentTabTitle.textContent = "Open Xiaohongshu, Zhihu, or Bilibili to share";
+    currentTabTitle.textContent = "Open a supported site or creator dashboard";
+    currentHint.textContent = Object.values(PLATFORM_LABELS).join(", ");
     toggleCurrentBtn.disabled = true;
     toggleCurrentBtn.textContent = "Share this tab";
     toggleCurrentBtn.className = "btn-primary";

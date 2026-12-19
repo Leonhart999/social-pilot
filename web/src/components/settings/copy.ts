@@ -83,7 +83,7 @@ export function buildCopy(lang: "zh" | "en", isPro: boolean, hasEmbeddedDesktop:
       bridgeSteps: [
         { num: "1", title: "打开 chrome://extensions 开开发者模式" },
         { num: "2", title: "加载 extension 目录" },
-        { num: "3", title: "登录 B站 / 小红书 / 知乎" },
+        { num: "3", title: "登录目标平台，用扩展共享当前标签页" },
       ],
       noBridgeClients: "未检测到浏览器小助手",
       clientConnectedAt: "连接时间：",
@@ -199,7 +199,7 @@ export function buildCopy(lang: "zh" | "en", isPro: boolean, hasEmbeddedDesktop:
     bridgeSteps: [
       { num: "1", title: "Open chrome://extensions (Dev Mode)" },
       { num: "2", title: "Load extension folder" },
-      { num: "3", title: "Sign in to platforms" },
+      { num: "3", title: "Sign in and share the current tab in the extension" },
     ],
     noBridgeClients: "Browser Helper not connected",
     clientConnectedAt: "Connected: ",

@@ -30,12 +30,7 @@ function readStringField(obj: Record<string, unknown> | undefined, key: string):
   return typeof val === "string" ? val : "";
 }
 
-function isBrowserHelperPlatform(platform: PlatformId): boolean {
-  return platform === "bilibili" || platform === "xiaohongshu" || platform === "zhihu";
-}
-
 function getDefaultChannel(platform: PlatformId): "official_api" | "browser_bridge" {
-  if (isBrowserHelperPlatform(platform)) return "browser_bridge";
   return PLATFORM_META[platform].channelType;
 }
 
@@ -254,8 +249,7 @@ export function AccountModal({
     }
   };
 
-  const hasApiCredentials =
-    platform === "x" || platform === "bluesky" || platform === "wechat_mp";
+  const hasApiCredentials = getDefaultChannel(platform) === "official_api";
 
   const channelAndSimulateControls = (
     <div className="mac-stack-sm" style={{ gap: 12 }}>
@@ -265,7 +259,7 @@ export function AccountModal({
           <button
             type="button"
             className={`seg-btn${channel === "official_api" ? " active" : ""}`}
-            disabled={busy}
+            disabled={busy || !hasApiCredentials}
             onClick={() => setChannel("official_api")}
           >
             {copy.channelOfficial}
@@ -404,6 +398,8 @@ export function AccountModal({
                       key={pid}
                       type="button"
                       disabled={isEditing || busy}
+                      aria-pressed={selected}
+                      aria-label={t.platforms[pid].name}
                       onClick={() => handlePlatformSelect(pid)}
                       style={{
                         display: "flex",

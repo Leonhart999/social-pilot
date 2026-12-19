@@ -1,4 +1,62 @@
 import { type PlatformId } from "../../api";
+import "../../../../extension/platforms-cn.js";
+
+type BrowserEntry = {
+  homeUrl: string;
+  publishUrl: string;
+  commentsUrl: string;
+  publishPaths: string[];
+  videoFirst: boolean;
+};
+const sites = (globalThis as typeof globalThis & {
+  SocialPilotCN: Partial<Record<PlatformId, BrowserEntry>>;
+}).SocialPilotCN;
+
+export const isVideoFirst = (platform: PlatformId) => sites[platform]?.videoFirst === true;
+
+function matchesPathPrefix(pathname: string, prefix: string): boolean {
+  if (prefix === "/") return pathname === "/";
+  const normalized = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
+  return pathname === normalized || pathname.startsWith(`${normalized}/`);
+}
+
+export function matchesShortcut(
+  platform: PlatformId,
+  shortcut: PlatformShortcut,
+  currentUrl: string,
+): boolean {
+  try {
+    const current = new URL(currentUrl);
+    const target = new URL(shortcut.url);
+    const sameHost =
+      current.protocol === target.protocol &&
+      current.port === target.port &&
+      (current.hostname === target.hostname ||
+        (platform === "weibo" &&
+          (current.hostname === "weibo.com" || current.hostname === "www.weibo.com") &&
+          (target.hostname === "weibo.com" || target.hostname === "www.weibo.com")));
+    if (!sameHost) return false;
+    const site = sites[platform];
+    if (site && shortcut.id === "publish") {
+      return site.publishPaths.some((prefix) => matchesPathPrefix(current.pathname, prefix));
+    }
+    return matchesPathPrefix(current.pathname, target.pathname);
+  } catch {
+    return currentUrl.startsWith(shortcut.url);
+  }
+}
+
+function shortcuts(platform: PlatformId, labelZh: string, labelEn: string): PlatformShortcut[] {
+  const site = sites[platform]!;
+  const links = [{ id: "publish", labelZh, labelEn, url: site.publishUrl }];
+  if (site.homeUrl !== site.publishUrl) {
+    links.unshift({ id: "site_home", labelZh: "首页", labelEn: "Home", url: site.homeUrl });
+  }
+  if (site.commentsUrl && !links.some((s) => s.url === site.commentsUrl)) {
+    links.push({ id: "comments", labelZh: "互动", labelEn: "Activity", url: site.commentsUrl });
+  }
+  return links;
+}
 
 export interface PlatformShortcut {
   id: string;
@@ -8,6 +66,16 @@ export interface PlatformShortcut {
 }
 
 export const PLATFORM_SHORTCUTS: Record<PlatformId, PlatformShortcut[]> = {
+  weibo: shortcuts("weibo", "发微博", "Compose"),
+  douyin: shortcuts("douyin", "发视频", "Upload"),
+  kuaishou: shortcuts("kuaishou", "发视频", "Upload"),
+  wechat_channels: shortcuts("wechat_channels", "发表视频", "Upload"),
+  toutiao: shortcuts("toutiao", "发文章", "Write"),
+  baijiahao: shortcuts("baijiahao", "发图文", "Write"),
+  douban: shortcuts("douban", "发广播", "Broadcast"),
+  tieba: shortcuts("tieba", "选择贴吧", "Choose forum"),
+  csdn: shortcuts("csdn", "写博客", "Write"),
+  juejin: shortcuts("juejin", "写文章", "Write"),
   xiaohongshu: [
     {
       id: "site_home",

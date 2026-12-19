@@ -1,4 +1,6 @@
 import type { PlatformId } from "../../api";
+import { MANUAL_REVIEW_WARNING } from "../../../../src/shared/platform-rules";
+import { formatWarningText } from "../../i18n";
 import { ALL_PLATFORMS } from "../../platforms";
 import { PRESET_TOPIC_CHIPS } from "./copy";
 import type { useDraftEditor } from "./useDraftEditor";
@@ -74,9 +76,9 @@ export function DraftEditorFields({
               {pill.text}
             </span>
           ))}
-          {draft?.warnings.map((warning, idx) => (
+          {draft?.warnings.filter((warning) => warning !== MANUAL_REVIEW_WARNING).map((warning, idx) => (
             <span key={`warn-${idx}`} className="mac-pill warn">
-              {warning}
+              {formatWarningText(locale, warning)}
             </span>
           ))}
         </div>

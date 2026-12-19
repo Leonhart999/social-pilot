@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { evaluatePostGuardrails } from "../shared/guardrails.js";
+import { draftFields } from "../shared/platform-rules.js";
 import type { ApprovalItem, PlatformId, PostDraft, PromoSourceInput } from "../shared/types.js";
 import type { SocialPilotService } from "./service.js";
 import { logAudit } from "./helpers.js";
@@ -111,11 +112,12 @@ export function createDraft(
   if (accountId && service.store.accounts.get(accountId)?.platform !== input.platform) {
     throw new Error("Selected account does not match the draft platform.");
   }
-  const title = input.title ?? null;
+  const { title, body } = draftFields(input.platform, input.title ?? null, input.body);
   const guard = evaluatePostGuardrails({
     platform: input.platform,
     title,
-    body: input.body,
+    body,
+    tags: input.tags,
     customBannedWords: persona.bannedWords,
   });
   const now = new Date().toISOString();
@@ -126,7 +128,7 @@ export function createDraft(
     accountId,
     platform: input.platform,
     title,
-    body: input.body,
+    body,
     tags: input.tags ?? [],
     mediaPaths: input.mediaPaths ?? [],
     followUpComment: input.followUpComment ?? null,
@@ -187,12 +189,14 @@ export function updateDraft(
       throw new Error("Choose a valid account for an unassigned draft. Copy existing content to use another account.");
     }
   }
-  const nextTitle = patch.title !== undefined ? patch.title : existing.title;
-  const nextBody = patch.body !== undefined ? patch.body : existing.body;
+  const { title: nextTitle, body: nextBody } = draftFields(
+    existing.platform, patch.title !== undefined ? patch.title : existing.title, patch.body ?? existing.body
+  );
   const guard = evaluatePostGuardrails({
     platform: existing.platform,
     title: nextTitle,
     body: nextBody,
+    tags: patch.tags ?? existing.tags,
     customBannedWords: persona.bannedWords,
   });
   const now = new Date().toISOString();
@@ -276,6 +280,7 @@ export function resubmitDraft(
     platform: existing.platform,
     title: existing.title,
     body: existing.body,
+    tags: existing.tags,
     customBannedWords: persona.bannedWords,
   });
   const now = new Date().toISOString();

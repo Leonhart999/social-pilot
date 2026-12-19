@@ -48,9 +48,24 @@ export class LlmClient {
   }
 
   private parseJsonFromText<T>(raw: string): T {
-    const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    const candidate = fenced?.[1]?.trim() ?? raw.trim();
-    return JSON.parse(candidate) as T;
+    const trimmed = raw.trim();
+    try {
+      return JSON.parse(trimmed) as T;
+    } catch {
+      const greedy = trimmed.match(/```(?:json)?\s*([\s\S]*)```/i);
+      if (greedy?.[1]) {
+        try {
+          return JSON.parse(greedy[1].trim()) as T;
+        } catch {
+          // Fall through to non-greedy fence match.
+        }
+      }
+      const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fenced?.[1]) {
+        return JSON.parse(fenced[1].trim()) as T;
+      }
+      throw new SyntaxError("Unable to parse JSON from model response");
+    }
   }
 
   async completeJson<T>(params: {

@@ -1,15 +1,16 @@
 import type { SocialPilotStore } from "./repositories.js";
-import type { PlatformId, CommentCategory } from "../shared/types.js";
+import type { CommentCategory } from "../shared/types.js";
+import { ALL_PLATFORMS, getPlatformRule } from "../shared/platform-rules.js";
 
 export function seedDemoData(store:SocialPilotStore):void {
   const now=new Date().toISOString();
-  const platforms:PlatformId[]=["x","bluesky","xiaohongshu","zhihu","bilibili","wechat_mp"];
+  const platforms = ALL_PLATFORMS;
   store.db.exec("SAVEPOINT demo_seed");
   try {
     for (const platform of platforms) {
       const id="demo-"+platform;
       if (!store.accounts.get(id)) store.accounts.create({id,platform,handle:"fieldnotes",displayName:"Field Notes Studio",
-        channel:platform==="x" || platform==="bluesky" || platform==="wechat_mp" ? "official_api":"browser_bridge",status:"disconnected",configJson:{demo:true},
+        channel:getPlatformRule(platform).defaultChannel,status:"disconnected",configJson:{demo:true},
         lastVerifiedAt:null,lastError:null,createdAt:now,updatedAt:now});
     }
     if(!store.personas.get("demo-persona")) store.personas.create({id:"demo-persona",name:"Studio maintainer",bio:"Building Field Notes in public.",

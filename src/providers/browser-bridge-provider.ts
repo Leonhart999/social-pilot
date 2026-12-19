@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { validateDraftAgainstPlatform } from "../shared/platform-rules.js";
+import { draftFields, requiresBrowserHandoff, draftLengthErrors } from "../shared/platform-rules.js";
 import type {
   InboxComment,
   PlatformId,
@@ -12,6 +12,13 @@ import type {
 } from "../shared/types.js";
 import { isSimulatedAccount, type SocialProvider } from "./base.js";
 import type { BridgeWsHub } from "./bridge-hub.js";
+
+function expectedHandleParam(platform: PlatformId, account: SocialAccount): { expectedHandle?: string } {
+  if (!requiresBrowserHandoff(platform)) return {};
+  const handle = account.handle?.trim();
+  if (!handle || /^undefined(-\d+)?$/i.test(handle)) return {};
+  return { expectedHandle: handle };
+}
 
 export class BrowserBridgeProvider implements SocialProvider {
   readonly channel = "browser_bridge" as const;
@@ -60,10 +67,9 @@ export class BrowserBridgeProvider implements SocialProvider {
 
   async publishPost(account: SocialAccount, draft: PostDraft): Promise<ProviderPublishResult> {
     // Validate hard length constraints before touching the browser tab.
-    const warnings = validateDraftAgainstPlatform(this.platform, draft.title, draft.body);
-    const lengthViolation = warnings.find((w) => w.includes("exceeds"));
+    const [lengthViolation] = draftLengthErrors(this.platform, draft.title, draft.body, draft.tags);
     if (lengthViolation) {
-      return { ok: false, mode: "published", error: lengthViolation };
+      return { ok: false, mode: "draft_pushed", error: lengthViolation };
     }
 
     if (isSimulatedAccount(account)) {
@@ -81,23 +87,32 @@ export class BrowserBridgeProvider implements SocialProvider {
         externalPostId?: string;
         externalUrl?: string;
         humanHandoffRequired?: boolean;
+        drafted?: boolean;
+        bodyFilled?: boolean;
+        titleFilled?: boolean;
+        reason?: string;
       }>(this.platform, "publishPost", {
-        title: draft.title,
-        body: draft.body,
+        ...draftFields(this.platform, draft.title, draft.body),
         tags: draft.tags,
-        mediaPaths: draft.mediaPaths,
         followUpComment: draft.followUpComment,
+        ...expectedHandleParam(this.platform, account),
       });
+      const handoff = requiresBrowserHandoff(this.platform) || res?.humanHandoffRequired;
+      if (handoff && (!res?.drafted || !res.bodyFilled)) {
+        return { ok: false, mode: "draft_pushed", error: res?.reason || "Open an empty post editor and retry." };
+      }
       return {
         ok: true,
-        mode: res?.humanHandoffRequired ? "draft_pushed" : "published",
+        mode: handoff ? "draft_pushed" : "published",
+        ...(handoff && draft.title && !res?.titleFilled && { needsTitle: true }),
+        ...(handoff && draft.mediaPaths.length > 0 && { needsMedia: true }),
         externalPostId: res?.externalPostId,
         externalUrl: res?.externalUrl,
       };
     } catch (err) {
       return {
         ok: false,
-        mode: "published",
+        mode: requiresBrowserHandoff(this.platform) ? "draft_pushed" : "published",
         error: err instanceof Error ? err.message : String(err),
       };
     }
@@ -114,10 +129,17 @@ export class BrowserBridgeProvider implements SocialProvider {
       const res = await this.bridgeHub.call<{
         comments?: ProviderSyncedComment[];
         nextCursor?: string;
-      }>(this.platform, "syncComments", { cursor });
+        reason?: string;
+      }>(this.platform, "syncComments", {
+        cursor,
+        ...expectedHandleParam(this.platform, account),
+      });
+      if (!Array.isArray(res?.comments)) {
+        return { ok: false, comments: [], error: res?.reason || "No comments response from the shared tab." };
+      }
       return {
         ok: true,
-        comments: Array.isArray(res?.comments) ? res.comments : [],
+        comments: res.comments,
         nextCursor: res?.nextCursor,
       };
     } catch (err) {
@@ -142,15 +164,26 @@ export class BrowserBridgeProvider implements SocialProvider {
       };
     }
     try {
-      const res = await this.bridgeHub.call<{ externalReplyId?: string }>(
+      const res = await this.bridgeHub.call<{
+        externalReplyId?: string;
+        humanHandoffRequired?: boolean;
+        drafted?: boolean;
+        reason?: string;
+      }>(
         this.platform,
         "replyComment",
         {
           externalCommentId: comment.externalCommentId,
           externalPostId: comment.externalPostId,
           replyText,
+          ...expectedHandleParam(this.platform, account),
         }
       );
+      if (requiresBrowserHandoff(this.platform) || res?.humanHandoffRequired) {
+        return res?.drafted
+          ? { ok: true, mode: "reply_handoff" }
+          : { ok: false, mode: "reply_handoff", error: res?.reason || "Open the matching reply editor and retry." };
+      }
       return {
         ok: true,
         mode: "replied",
@@ -159,7 +192,7 @@ export class BrowserBridgeProvider implements SocialProvider {
     } catch (err) {
       return {
         ok: false,
-        mode: "replied",
+        mode: requiresBrowserHandoff(this.platform) ? "reply_handoff" : "replied",
         error: err instanceof Error ? err.message : String(err),
       };
     }

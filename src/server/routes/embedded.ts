@@ -4,6 +4,9 @@ import type { SocialPilotService } from "../../core/service.js";
 import type { EmbeddedBrowserAdapter, PlatformId } from "../../shared/types.js";
 import { PlatformEnum, DesktopOpenSchema, DesktopAccountKeySchema, DesktopNavigateSchema, DesktopZoomSchema, DesktopReadPageSchema, DesktopScreenshotSchema, DesktopInteractSchema, DesktopEvaluateSchema, DesktopReplyCommentSchema, DesktopFillSchema } from "../schemas.js";
 import { parseBody } from "./http.js";
+import { evaluatePostGuardrails } from "../../shared/guardrails.js";
+import { isSimulatedAccount } from "../../providers/base.js";
+import { draftFields, requiresBrowserHandoff, draftLengthErrors } from "../../shared/platform-rules.js";
 
 export function registerEmbeddedRoutes(app: Hono, service: SocialPilotService, embeddedAdapter?: EmbeddedBrowserAdapter): void {
   app.get("/api/desktop/embedded/state", (c) => {
@@ -90,6 +93,7 @@ export function registerEmbeddedRoutes(app: Hono, service: SocialPilotService, e
       );
     }
 
+    const manual = requiresBrowserHandoff(platform);
     if (draftRecord) {
       const account = draftRecord.accountId ? service.store.accounts.get(draftRecord.accountId) : undefined;
       if (!account || account.platform !== platform) {
@@ -99,7 +103,46 @@ export function registerEmbeddedRoutes(app: Hono, service: SocialPilotService, e
       if (input.accountKey && input.accountKey !== owner) {
         return c.json({ ok: false, error: "Draft belongs to another browser session." }, 400);
       }
+      if (manual && isSimulatedAccount(account)) {
+        return c.json({ ok: false, error: "Simulated accounts cannot fill the real browser." }, 422);
+      }
       if (owner !== "default") input.accountKey = owner;
+    }
+    const fields = draftFields(
+      platform,
+      input.title !== undefined ? input.title : draftRecord?.title ?? null,
+      input.body ?? draftRecord?.body ?? ""
+    );
+    const tags = input.tags ?? draftRecord?.tags ?? [];
+    const origFields = draftRecord ? draftFields(platform, draftRecord.title, draftRecord.body) : null;
+    const draftOverridden = Boolean(
+      draftRecord &&
+        origFields &&
+        (fields.title !== origFields.title ||
+          fields.body !== origFields.body ||
+          tags.length !== draftRecord.tags.length ||
+          tags.some((t, idx) => t !== draftRecord.tags[idx]))
+    );
+    if (manual) {
+      if (input.autoSubmit || draftRecord?.approvalTier === "L2_BLOCKED") {
+        return c.json({ ok: false, error: "Only unblocked drafts can be filled for manual review." }, 422);
+      }
+      const [violation] = draftLengthErrors(platform, fields.title, fields.body, tags);
+      if (violation) return c.json({ ok: false, error: violation }, 422);
+      const guard = evaluatePostGuardrails({
+        platform,
+        title: fields.title,
+        body: fields.body,
+        tags,
+        customBannedWords: service.getDefaultPersona().bannedWords,
+      });
+      if (guard.tier === "L2_BLOCKED") {
+        const reason =
+          guard.warnings.join("; ") ||
+          guard.injectionReasons.join("; ") ||
+          "Post content was blocked by guardrails.";
+        return c.json({ ok: false, error: reason }, 422);
+      }
     }
     if (input.openIfNeeded !== false) {
       const opened = input.accountKey
@@ -111,9 +154,8 @@ export function registerEmbeddedRoutes(app: Hono, service: SocialPilotService, e
     }
 
     const fillPayload = {
-      title: input.title !== undefined ? input.title : draftRecord?.title ?? null,
-      body: input.body !== undefined ? input.body : draftRecord?.body ?? "",
-      tags: input.tags !== undefined ? input.tags : draftRecord?.tags ?? [],
+      ...fields,
+      tags,
       mediaPaths: input.mediaPaths !== undefined ? input.mediaPaths : draftRecord?.mediaPaths ?? [],
       coverPath: input.coverPath ?? null,
       cover43Path: input.cover43Path ?? null,
@@ -126,15 +168,35 @@ export function registerEmbeddedRoutes(app: Hono, service: SocialPilotService, e
       ? await embeddedAdapter.fillDraft(platform, fillPayload, input.accountKey)
       : await embeddedAdapter.fillDraft(platform, fillPayload);
 
-    if (draftRecord && fillRes.ok && (fillRes.titleFilled || fillRes.bodyFilled || fillRes.mediaInjected || fillRes.submitted)) {
+    if (manual && fillRes.ok) {
+      fillRes.submitted = false;
+      if (!fillRes.bodyFilled && (draftRecord || fields.body)) {
+        return c.json({ ...fillRes, ok: false, error: "The post body was not filled. Check the editor and retry." }, 422);
+      }
+    }
+    if (draftRecord && !draftOverridden && fillRes.ok && (fillRes.titleFilled || fillRes.bodyFilled || fillRes.mediaInjected || fillRes.submitted)) {
       const now = new Date().toISOString();
+      const nextStatus = fillRes.submitted ? "published" : "draft_pushed";
       service.store.drafts.update({
         ...draftRecord,
-        status: fillRes.submitted ? "published" : "draft_pushed",
+        status: nextStatus,
         externalUrl: fillRes.url ?? draftRecord.externalUrl,
         publishedAt: fillRes.submitted ? now : draftRecord.publishedAt,
         updatedAt: now,
       });
+      if (nextStatus === "draft_pushed") {
+        for (const appr of service.store.approvalQueue.list()) {
+          if (appr.targetId === draftRecord.id && appr.actionType === "publish_post" && appr.status === "pending") {
+            service.store.approvalQueue.update({
+              ...appr,
+              status: "executed",
+              payloadJson: { ...appr.payloadJson, handoff: true },
+              decidedAt: now,
+              executedAt: now,
+            });
+          }
+        }
+      }
     }
 
     return c.json(fillRes, fillRes.ok ? 200 : 422);

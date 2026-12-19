@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getPlatformRule } from "../shared/platform-rules.js";
+import { getPlatformRule, requiresBrowserHandoff } from "../shared/platform-rules.js";
 import type { AccountStatus, AuthChannel, PlatformId, SocialAccount } from "../shared/types.js";
 import type { SocialPilotService } from "./service.js";
 import { logAudit } from "./helpers.js";
@@ -86,6 +86,9 @@ export function reportEmbeddedAuth(
 ): SocialAccount {
   const account = service.store.accounts.get(accountId);
   if (!account) throw new Error(`Account not found: ${accountId}`);
+  if (requiresBrowserHandoff(account.platform) && (account.configJson.simulate || account.configJson.demo)) {
+    return account;
+  }
   const now = new Date().toISOString();
   const cleanHandle = typeof input.handle === "string" ? input.handle.trim().slice(0, 60) : "";
   const nextConfig = { ...account.configJson };
@@ -140,7 +143,7 @@ export async function verifyAccount(service: SocialPilotService, accountId: stri
 
   if (
     service.shouldUseEmbeddedAdapter(account) &&
-    !service.bridgeHub.hasConnectedPlatform(account.platform)
+    (requiresBrowserHandoff(account.platform) || !service.bridgeHub.hasConnectedPlatform(account.platform))
   ) {
     const accountKey = service.resolveAccountKey(account);
     const auth = await service.embeddedAdapter!.checkAuth(account.platform, accountKey);

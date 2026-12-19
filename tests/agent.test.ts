@@ -110,4 +110,23 @@ describe("InboxAgent", () => {
     expect(questionRes.approvalTier).toBe("L1_APPROVAL");
     expect(questionRes.suggestedReply).toBeTruthy();
   });
+
+  it("avoids false bug_report/negative on 'debug' and replies in Chinese for Chinese comments", async () => {
+    const agent = new InboxAgent(new LlmClient({ mockMode: true }));
+
+    async function checkReply(body: string, sentiment: "neutral" | "positive") {
+      const result = await agent.triageAndDraftReply(makeComment(body), demoPersona);
+      expect(result.sentiment).toBe(sentiment);
+      expect(result.suggestedReply).toMatch(/[\u4e00-\u9fff]/);
+      return result.category;
+    }
+
+    const debugCategory = await checkReply(
+      "我觉得可能是360把软件当成病毒了[笑哭]，可以设置一个白名单试试，我待会debug一下看看",
+      "neutral"
+    );
+    expect(debugCategory).not.toBe("bug_report");
+    expect(await checkReply("打开的时候闪退报错了，系统是 Win11", "neutral")).toBe("bug_report");
+    expect(await checkReply("太实用了，加油看好，已三连！", "positive")).toBe("praise");
+  });
 });

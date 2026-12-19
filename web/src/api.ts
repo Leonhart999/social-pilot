@@ -1,10 +1,5 @@
-export type PlatformId =
-  | "x"
-  | "bluesky"
-  | "xiaohongshu"
-  | "zhihu"
-  | "bilibili"
-  | "wechat_mp";
+import type { PlatformId } from "../../src/shared/types";
+export type { PlatformId };
 
 export interface DashboardSummary {
   accountsTotal: number;
@@ -178,7 +173,7 @@ export const api = {
   }) => req<SocialAccount>("/api/accounts", { method: "POST", body: JSON.stringify(payload) }),
   deleteAccount: (id: string) =>
     req<{ deleted: boolean; id: string }>(`/api/accounts/${id}`, { method: "DELETE" }),
-  verifyAccount: (id: string) => req(`/api/accounts/${id}/verify`, { method: "POST" }),
+  verifyAccount: (id: string) => req<{ ok: boolean; error?: string; message?: string }>(`/api/accounts/${id}/verify`, { method: "POST" }),
   reportEmbeddedAuth: (id: string, payload: { loggedIn: boolean; handle?: string | null }) =>
     req<SocialAccount>(`/api/accounts/${id}/embedded-auth`, {
       method: "POST",

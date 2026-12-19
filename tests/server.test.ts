@@ -6,6 +6,7 @@ import { SocialPilotService } from "../src/core/service.js";
 import { openDatabase } from "../src/db/database.js";
 import { createSocialPilotMcpServer } from "../src/mcp/server.js";
 import { createApp } from "../src/server/app.js";
+import { ALL_PLATFORMS } from "../src/shared/platform-rules.js";
 
 describe("SocialPilot End-to-End API & Approval Flow", () => {
   it("requires explicit account binding for local drafts and rejects cross-platform assignment", async () => {
@@ -337,7 +338,7 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
       status: string;
       message: string;
     }>;
-    expect(verifyResults.length).toBe(6);
+    expect(verifyResults.map((a) => a.platform).sort()).toEqual([...ALL_PLATFORMS].sort());
 
     const createdAccRes = await app.request("/api/accounts", {
       method: "POST",

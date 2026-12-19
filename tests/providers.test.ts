@@ -6,6 +6,7 @@ import { OfficialBlueskyProvider } from "../src/providers/official-bluesky.js";
 import { OfficialWeChatMpProvider } from "../src/providers/official-wechat-mp.js";
 import { createDefaultProviderRegistry } from "../src/providers/registry.js";
 import type { InboxComment, PostDraft, SocialAccount } from "../src/shared/types.js";
+import { ALL_PLATFORMS, getPlatformRule } from "../src/shared/platform-rules.js";
 
 function makeAccount(platform: SocialAccount["platform"], simulate = true): SocialAccount {
   const now = new Date().toISOString();
@@ -50,13 +51,14 @@ function makeDraft(platform: PostDraft["platform"], overrides: Partial<PostDraft
 }
 
 describe("ProviderRegistry & Official Adapters", () => {
-  it("registers all 6 platforms and supports simulated dry runs", async () => {
+  it("registers every platform and supports simulated dry runs", async () => {
     const hub = new BridgeWsHub();
     const registry = createDefaultProviderRegistry(hub);
-    expect(registry.list()).toHaveLength(6);
+    expect(registry.list()).toHaveLength(ALL_PLATFORMS.length);
 
-    for (const platform of ["x", "bluesky", "wechat_mp", "xiaohongshu", "zhihu", "bilibili"] as const) {
+    for (const platform of ALL_PLATFORMS) {
       const provider = registry.get(platform);
+      expect(provider.channel).toBe(getPlatformRule(platform).defaultChannel);
       const account = makeAccount(platform, true);
       const auth = await provider.checkAuth(account);
       expect(auth.ok).toBe(true);

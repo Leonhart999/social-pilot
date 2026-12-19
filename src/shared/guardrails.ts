@@ -1,4 +1,4 @@
-import { validateDraftAgainstPlatform } from "./platform-rules.js";
+import { formatPostBody, validateDraftAgainstPlatform } from "./platform-rules.js";
 import type {
   ApprovalTier,
   CommentCategory,
@@ -69,14 +69,14 @@ export function evaluatePostGuardrails(params: {
   platform: PlatformId;
   title: string | null;
   body: string;
+  tags?: string[];
   customBannedWords?: string[];
 }): GuardrailCheckResult {
-  const injection = detectPromptInjection(`${params.title ?? ""}\n${params.body}`);
-  const banned = findBannedWords(
-    `${params.title ?? ""}\n${params.body}`,
-    params.customBannedWords
-  );
-  const warnings = validateDraftAgainstPlatform(params.platform, params.title, params.body);
+  const body = formatPostBody(params.platform, params.body, params.tags ?? []);
+  const content = `${params.title ?? ""}\n${body}`;
+  const injection = detectPromptInjection(content);
+  const banned = findBannedWords(content, params.customBannedWords);
+  const warnings = validateDraftAgainstPlatform(params.platform, params.title, params.body, params.tags);
 
   if (banned.length > 0) {
     warnings.push(`Matched restricted terms: ${banned.join(", ")}`);
