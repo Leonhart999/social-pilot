@@ -1,0 +1,429 @@
+.mode-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-1);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.mac-btn[hidden] {
+  display: none;
+}
+summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 500;
+}
+summary:hover {
+  color: var(--accent-text);
+}
+.mac-input.account-choice {
+  width: auto;
+  max-width: 220px;
+  height: 32px;
+}
+.ferdium-rail {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.creator-home,
+.creator-compose {
+  max-width: 1160px;
+  margin: 12px auto;
+}
+.creator-home h2,
+.matrix-panel h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.creator-grid,
+.creator-tasks,
+.compose-grid,
+.pro-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.creator-tasks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.creator-tile,
+.creator-add,
+.creator-tasks button {
+  display: flex;
+  align-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  gap: 12px;
+  font: inherit;
+  text-align: left;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.creator-tile {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 16px;
+}
+.creator-tile strong {
+  font-size: 16px;
+}
+.platform-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+}
+.creator-tile .account-caption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.creator-tasks button {
+  border: none;
+  border-radius: 0;
+  padding: 15px 18px;
+  color: var(--text-2);
+}
+.creator-tasks strong {
+  color: var(--text-1);
+  font-size: 18px;
+}
+.creator-add > svg,
+.creator-tasks button > svg:last-child {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.creator-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 10px;
+}
+.creator-grid.compact button {
+  padding: 12px;
+}
+.creator-tile:hover,
+.creator-add:hover,
+.creator-tasks button:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.creator-tasks button:focus-visible {
+  outline-offset: -3px;
+}
+.creator-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 60vh;
+}
+.creator-login .platform-mark {
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+}
+.creator-login .mac-btn {
+  min-width: 164px;
+}
+.compose-grid {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: start;
+}
+.compose-grid fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.compose-grid .mac-label {
+  margin: 0;
+}
+.compose-grid .composer-text {
+  min-height: clamp(115px, 21vh, 240px);
+  font-size: 15px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.compose-options {
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.compose-options > div {
+  padding: 12px 0 2px;
+}
+.compose-options label {
+  display: grid;
+  gap: 4px;
+}
+.compose-targets .mac-btn {
+  flex: 1 1 28%;
+  min-width: 0;
+  max-width: 100%;
+}
+.compose-targets [aria-pressed="true"],
+.creator-compose button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.compose-targets small {
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compose-submit {
+  padding-top: 6px;
+  row-gap: 8px;
+}
+.compose-submit .mac-muted {
+  font-size: 12px;
+}
+.compose-preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.compose-preview .mac-segmented {
+  flex-wrap: wrap;
+}
+.history-item {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.history-item .mac-row button:last-child {
+  margin-left: auto;
+}
+.creator-filters .mac-input {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.creator-filters .mac-row {
+  max-width: 100%;
+}
+.reply-more summary {
+  font-size: 12px;
+  padding: 6px;
+}
+.reply-more[open] summary {
+  display: inline-block;
+}
+[data-ui-mode="pro"] .reply-more summary {
+  display: none;
+}
+.pro-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.pro-summary button {
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-1);
+}
+.pro-summary button:hover {
+  background: var(--accent-soft);
+}
+.matrix-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.matrix-panel h2 {
+  padding: 14px;
+}
+.matrix-scroll {
+  overflow-x: auto;
+}
+.matrix-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-panel th,
+.matrix-panel td {
+  padding: 9px 10px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.matrix-panel thead th {
+  font-size: 12px;
+  background: var(--bg-sidebar);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.matrix-panel tr > :nth-child(-n + 3) {
+  text-align: left;
+}
+.matrix-panel tbody tr:hover {
+  background: var(--bg-hover);
+}
+.matrix-panel .matrix-child {
+  background: var(--bg-sidebar);
+}
+.matrix-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  cursor: pointer;
+  padding: 2px;
+}
+.matrix-name:hover {
+  color: var(--accent-text);
+}
+.matrix-name span {
+  display: block;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.matrix-name small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.matrix-child .matrix-name {
+  padding-left: 26px;
+}
+.matrix-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+.embedded-bar,
+.embedded-bar-left,
+.embedded-bar-right {
+  flex-wrap: wrap;
+}
+.embedded-bar-left,
+.embedded-bar-right {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.embedded-shortcuts {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
+@media (max-width: 1100px) {
+  .creator-grid:not(.compact) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .creator-home,
+  .creator-compose {
+    margin-top: 4px;
+  }
+  .matrix-panel th,
+  .matrix-panel td {
+    padding: 7px;
+  }
+  .compose-grid .composer-text {
+    min-height: 114px;
+  }
+}
+@media (max-width: 900px) {
+  .ferdium-rail {
+    position: fixed;
+    left: 0;
+    top: 52px;
+    bottom: 0;
+    z-index: 50;
+    visibility: hidden;
+    transform: translateX(-100%);
+  }
+  .ferdium-rail.mobile-open {
+    visibility: visible;
+    transform: none;
+  }
+  .ferdium-rail .rail-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .creator-home,
+  .creator-compose {
+    margin-top: 0;
+  }
+}
+@media (max-width: 849px) {
+  .compose-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compose-targets .mac-btn {
+    flex-basis: 40%;
+  }
+  .creator-filters {
+    gap: 10px;
+  }
+}
+@media (max-width: 660px) {
+  .creator-grid:not(.compact) {
+    grid-template-columns: 1fr;
+  }
+  .creator-tasks button {
+    gap: 6px;
+    padding: 12px 8px;
+  }
+  .creator-tasks button > svg:last-child {
+    display: none;
+  }
+  .creator-filters input.mac-input {
+    flex: 1 1 140px;
+  }
+  .pro-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .compose-grid .mac-btn {
+    min-height: 36px;
+  }
+  .mac-input.account-choice {
+    max-width: 160px;
+  }
+  .settings-layout-grid > nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .settings-layout-grid .sidebar-item {
+    width: auto;
+    flex: 1 1 auto;
+  }
+}
+
+.embedded-bar {
+  flex-shrink: 0;
+}
+[data-ui-mode="creator"] .embedded-bar-right {
+  flex-basis: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 1100px) {
+  [data-ui-mode="pro"] .mac-main:has(.pro-summary) {
+    padding-block: 14px;
+  }
+  [data-ui-mode="pro"] .mac-stack:has(> .pro-summary) {
+    gap: 12px;
+  }
+}

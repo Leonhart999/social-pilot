@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import type { Locale } from "../i18n";
 
 export interface CommandItem {
@@ -143,8 +144,8 @@ export function CommandPalette({ open, locale, items, onClose }: CommandPaletteP
     locale === "zh"
       ? {
           ariaLabel: "快捷搜索",
-          placeholder: "搜索页面、平台或快捷操作...",
-          empty: "没有找到匹配的内容，换个词试试。",
+          placeholder: "搜索命令或平台...",
+          empty: "无匹配结果",
           groups: {
             platforms: "我的平台",
             workspace: "创作中心",
@@ -156,8 +157,8 @@ export function CommandPalette({ open, locale, items, onClose }: CommandPaletteP
         }
       : {
           ariaLabel: "Quick Search",
-          placeholder: "Search pages, platforms, or quick actions...",
-          empty: "No matching items found.",
+          placeholder: "Search commands...",
+          empty: "No results",
           groups: {
             platforms: "My Platforms",
             workspace: "Creator Hub",
@@ -216,21 +217,13 @@ export function CommandPalette({ open, locale, items, onClose }: CommandPaletteP
             borderBottom: "1px solid var(--border)",
           }}
         >
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="var(--text-muted)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <Search
+            size={17}
+            strokeWidth={1.9}
+            color="var(--text-muted)"
             aria-hidden="true"
             style={{ flexShrink: 0 }}
-          >
-            <circle cx="11" cy="11" r="7.5" />
-            <path d="m20 20-3.8-3.8" />
-          </svg>
+          />
           <input
             ref={inputRef}
             type="text"

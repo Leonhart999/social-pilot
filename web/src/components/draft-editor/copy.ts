@@ -1,0 +1,91 @@
+import type { PostDraft } from "../../api";
+import type { Locale } from "../../i18n";
+
+export const PRESET_TOPIC_CHIPS: Record<Locale, string[]> = {
+  zh: [
+    "#日常Vlog",
+    "#干货教程",
+    "#数码测评",
+    "#好物分享",
+    "#开箱",
+    "#生活记录",
+    "#效率工具",
+    "#创作日常",
+  ],
+  en: [
+    "#DailyVlog",
+    "#Tutorial",
+    "#TechReview",
+    "#Favorites",
+    "#Unboxing",
+    "#Lifestyle",
+    "#Productivity",
+    "#CreatorLife",
+  ],
+};
+
+export function getEditorCopy(locale: Locale, draft: PostDraft | null) {
+  const copy =
+    locale === "zh"
+      ? {
+          titleEdit: "编辑发布内容",
+          titleCreate: "新建内容草稿",
+          platformLabel: "发布平台",
+          accountLabel: "使用账号",
+          noAccountOption: "暂未绑定账号",
+          titleLabel: "标题",
+          titleOptional: "可选",
+          titlePlaceholder: "输入标题...",
+          bodyLabel: "正文文案",
+          bodyPlaceholder: "输入正文...",
+          tagsLabel: "话题标签",
+          tagsPlaceholder: "#日常Vlog #干货教程 #好物分享",
+          presetTopics: "常用标签：",
+          followUpLabel: "首评补充（可选）",
+          followUpPlaceholder: "补充链接或说明...",
+          mediaLabel: "媒体路径（每行一个）",
+          mediaPlaceholder: "D:\\videos\\cover.png\nD:\\videos\\episode01.mp4",
+          mediaCount: (n: number) => `已添加 ${n} 个文件`,
+          charCount: (cur: number, max: number) => `${cur} / ${max}`,
+          bodyRequired: "正文内容不能为空。",
+          cancel: "取消",
+          save: "保存修改",
+          create: "创建草稿",
+          saving: "保存中...",
+          resubmit: "保存并提交确认",
+          deleteDraft: "删除草稿",
+          confirmDelete: draft?.status === "pending_approval" ? "确认删除并取消审批" : "再次点击确认删除",
+          cancelDelete: "取消",
+        }
+      : {
+          titleEdit: "Edit Post Content",
+          titleCreate: "New Content Draft",
+          platformLabel: "Platform",
+          accountLabel: "Account",
+          noAccountOption: "No linked account",
+          titleLabel: "Title",
+          titleOptional: "optional",
+          titlePlaceholder: "Enter title...",
+          bodyLabel: "Post Content",
+          bodyPlaceholder: "Write post content...",
+          tagsLabel: "Hashtags",
+          tagsPlaceholder: "#DailyVlog #Tutorial #Favorites",
+          presetTopics: "Popular tags:",
+          followUpLabel: "First Comment (optional)",
+          followUpPlaceholder: "Links or extra notes...",
+          mediaLabel: "Media Paths (one per line)",
+          mediaPlaceholder: "D:\\videos\\cover.png\nD:\\videos\\episode01.mp4",
+          mediaCount: (n: number) => `${n} file${n === 1 ? "" : "s"}`,
+          charCount: (cur: number, max: number) => `${cur} / ${max}`,
+          bodyRequired: "Post content cannot be empty.",
+          cancel: "Cancel",
+          save: "Save Changes",
+          create: "Create Draft",
+          saving: "Saving...",
+          resubmit: "Save & Submit for Review",
+          deleteDraft: "Delete Draft",
+          confirmDelete: draft?.status === "pending_approval" ? "Delete and cancel review" : "Click again to confirm",
+          cancelDelete: "Cancel",
+        };
+  return copy;
+}

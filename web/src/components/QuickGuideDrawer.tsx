@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import type { BridgeStatus, DashboardSummary, PlatformId, SocialAccount } from "../api";
 import { type Locale, MESSAGES } from "../i18n";
 import { Icons, PLATFORM_META, PlatformIcon } from "../platforms";
@@ -29,6 +30,9 @@ export function QuickGuideDrawer({
   onExportWorkspace,
 }: QuickGuideDrawerProps) {
   const isPro = uiMode === "pro";
+  const hasEmbeddedDesktop = Boolean(
+    typeof window !== "undefined" && window.socialPilotDesktop?.embeddedBrowser,
+  );
   const t = MESSAGES[locale];
   const titleId = useId();
   const [exporting, setExporting] = useState(false);
@@ -70,29 +74,33 @@ export function QuickGuideDrawer({
           {
             id: "connect",
             done: hasAccount || hasBridge,
-            title: "1. 连接你的平台",
+            title: "1. 连接平台",
             detail:
               hasAccount || hasBridge
-                ? `已就绪 ${connectedAccountsCount} 个账号，浏览器小助手连通 ${connectedTabs.length} 个网页。`
-                : "装好浏览器小助手（支持 B站、小红书、知乎），或绑定 X / 公众号账号。",
+                ? hasEmbeddedDesktop
+                  ? `${connectedAccountsCount} 账号已连接`
+                  : `${connectedAccountsCount} 账号 · ${connectedTabs.length} 网页`
+                : hasEmbeddedDesktop
+                  ? "选择左侧平台，在网页中登录"
+                  : "安装小助手或绑定账号",
           },
           {
             id: "compose",
             done: hasDraft,
-            title: "2. 写一次内容，多平台同步改写",
+            title: "2. 生成多平台文案",
             detail: hasDraft
-              ? `已生成 ${summary?.draftsTotal ?? 0} 篇平台文案草稿。`
-              : "去「一键发多平台」填一次视频标题和简介，AI 自动帮你改成各平台习惯的风格。",
+              ? `${summary?.draftsTotal ?? 0} 篇草稿`
+              : "一键生成各平台文案",
           },
           {
             id: "review",
             done: hasPublished,
-            title: "3. 确认后再发送，安全不翻车",
+            title: "3. 确认并发布",
             detail: hasPublished
-              ? `已安全发出 ${summary?.draftsPublished ?? 0} 条内容。`
+              ? `已发布 ${summary?.draftsPublished ?? 0} 条`
               : (summary?.pendingApprovals ?? 0) > 0
-                ? `当前有 ${summary?.pendingApprovals ?? 0} 条内容在「待确认发布」等你点头。`
-                : "所有文案和粉丝回复都会先放到「待确认发布」，你点头后才会真正发出去。",
+                ? `${summary?.pendingApprovals ?? 0} 条待确认`
+                : "预览确认后发布",
           },
         ];
       }
@@ -101,29 +109,33 @@ export function QuickGuideDrawer({
         {
           id: "connect",
           done: hasAccount || hasBridge,
-          title: "1. Connect your platforms",
+          title: "1. Connect platforms",
           detail:
             hasAccount || hasBridge
-              ? `${connectedAccountsCount} account${connectedAccountsCount === 1 ? "" : "s"} ready · ${connectedTabs.length} browser tab${connectedTabs.length === 1 ? "" : "s"} connected.`
-              : "Install the Browser Helper (for Bilibili, Xiaohongshu, Zhihu), or link your X / WeChat account.",
+              ? hasEmbeddedDesktop
+                ? `${connectedAccountsCount} accounts connected`
+                : `${connectedAccountsCount} accounts · ${connectedTabs.length} tabs`
+              : hasEmbeddedDesktop
+                ? "Choose a platform in the sidebar and sign in"
+                : "Install Helper or link account",
         },
         {
           id: "compose",
           done: hasDraft,
-          title: "2. Write once, adapt for every platform",
+          title: "2. Generate drafts",
           detail: hasDraft
-            ? `${summary?.draftsTotal ?? 0} content draft${summary?.draftsTotal === 1 ? "" : "s"} created.`
-            : "Open Create & Publish, enter your video title and summary once, and let AI rewrite it for each platform.",
+            ? `${summary?.draftsTotal ?? 0} drafts`
+            : "Adapt once for all platforms",
         },
         {
           id: "review",
           done: hasPublished,
-          title: "3. Confirm before anything goes live",
+          title: "3. Review & publish",
           detail: hasPublished
-            ? `${summary?.draftsPublished ?? 0} post${summary?.draftsPublished === 1 ? "" : "s"} published safely.`
+            ? `${summary?.draftsPublished ?? 0} published`
             : (summary?.pendingApprovals ?? 0) > 0
-              ? `${summary?.pendingApprovals ?? 0} item${summary?.pendingApprovals === 1 ? "" : "s"} waiting in Ready to Post.`
-              : "Every post and fan reply waits in Ready to Post until you give the go-ahead.",
+              ? `${summary?.pendingApprovals ?? 0} pending`
+              : "Confirm before posting",
         },
       ];
     }
@@ -133,36 +145,40 @@ export function QuickGuideDrawer({
         {
           id: "account",
           done: hasAccount,
-          title: "1. 绑定至少 1 个社交平台账号",
+          title: "1. 绑定社交账号",
           detail: hasAccount
             ? `已连接 ${connectedAccountsCount} 个账号`
-            : "支持 X / Bluesky / 公众号官方 API 或小红书 / 知乎 / B站浏览器桥接",
+            : hasEmbeddedDesktop
+              ? "官方 API 或内置网页"
+              : "官方 API 或浏览器桥接",
         },
         {
           id: "bridge",
-          done: hasBridge,
-          title: "2. 连接 Chrome / Edge 浏览器桥接插件",
-          detail: hasBridge
-            ? `已接入 ${bridgeClientsCount} 个扩展客户端，检测到 ${connectedTabs.length} 个登录标签页`
-            : "在 chrome://extensions 加载 extension/ 目录即可复用本地登录态",
+          done: hasEmbeddedDesktop ? hasAccount || hasBridge : hasBridge,
+          title: hasEmbeddedDesktop ? "2. 登录内置网页" : "2. 连接浏览器桥接",
+          detail: hasEmbeddedDesktop
+            ? "在左侧打开平台「内置网页」标签页直接登录"
+            : hasBridge
+              ? `${bridgeClientsCount} 客户端 · ${connectedTabs.length} 标签页`
+              : "加载 extension/ 目录",
         },
         {
           id: "draft",
           done: hasDraft,
-          title: "3. 生成或创建首篇平台原生草稿",
+          title: "3. 创建首篇草稿",
           detail: hasDraft
-            ? `工作区已有 ${summary?.draftsTotal ?? 0} 篇草稿`
-            : "前往「作品宣发工坊」或任意平台模块新建草稿",
+            ? `${summary?.draftsTotal ?? 0} 篇草稿`
+            : "在宣传工坊或平台模块创建",
         },
         {
           id: "publish",
           done: hasPublished,
-          title: "4. 审批并发布 / 推送首条内容",
+          title: "4. 审批并发布",
           detail: hasPublished
-            ? `已完成 ${summary?.draftsPublished ?? 0} 次发布或草稿箱推送`
+            ? `已发布 ${summary?.draftsPublished ?? 0} 条`
             : (summary?.pendingApprovals ?? 0) > 0
-              ? `当前有 ${summary?.pendingApprovals ?? 0} 项待审批操作等待确认`
-              : "所有对外发帖与回复均经 L0/L1/L2 审批护栏确认后执行",
+              ? `${summary?.pendingApprovals ?? 0} 项待审批`
+              : "L0/L1/L2 审批后执行",
         },
       ];
     }
@@ -171,39 +187,51 @@ export function QuickGuideDrawer({
       {
         id: "account",
         done: hasAccount,
-        title: "1. Connect at least 1 social account",
+        title: "1. Connect account",
         detail: hasAccount
-          ? `${connectedAccountsCount} account${connectedAccountsCount === 1 ? "" : "s"} connected`
-          : "Configure Official API (X, Bluesky, WeChat MP) or Browser Bridge (XHS, Zhihu, Bilibili)",
+          ? `${connectedAccountsCount} connected`
+          : hasEmbeddedDesktop
+            ? "Official API or Built-in Web"
+            : "Official API or Browser Bridge",
       },
       {
         id: "bridge",
-        done: hasBridge,
-        title: "2. Connect the Chrome / Edge Bridge extension",
-        detail: hasBridge
-          ? `${bridgeClientsCount} client${bridgeClientsCount === 1 ? "" : "s"} online · ${connectedTabs.length} active tab${connectedTabs.length === 1 ? "" : "s"}`
-          : "Load the unpacked extension/ folder in chrome://extensions to reuse logged-in tabs",
+        done: hasEmbeddedDesktop ? hasAccount || hasBridge : hasBridge,
+        title: hasEmbeddedDesktop ? "2. Sign in via Built-in Web" : "2. Connect bridge",
+        detail: hasEmbeddedDesktop
+          ? "Open a platform's Built-in Web tab on the left and sign in"
+          : hasBridge
+            ? `${bridgeClientsCount} online · ${connectedTabs.length} tabs`
+            : "Load unpacked extension/",
       },
       {
         id: "draft",
         done: hasDraft,
-        title: "3. Generate or create your first draft",
+        title: "3. Create draft",
         detail: hasDraft
-          ? `${summary?.draftsTotal ?? 0} draft${summary?.draftsTotal === 1 ? "" : "s"} in workspace`
-          : "Use Work-to-Promo Studio or any platform module to author a post",
+          ? `${summary?.draftsTotal ?? 0} drafts`
+          : "Author in Promo Studio",
       },
       {
         id: "publish",
         done: hasPublished,
-        title: "4. Approve and publish your first post",
+        title: "4. Approve & publish",
         detail: hasPublished
-          ? `${summary?.draftsPublished ?? 0} published or pushed to Draft Box`
+          ? `${summary?.draftsPublished ?? 0} published`
           : (summary?.pendingApprovals ?? 0) > 0
-            ? `${summary?.pendingApprovals ?? 0} pending approval${summary?.pendingApprovals === 1 ? "" : "s"} awaiting review`
-            : "Every outbound post passes through L0/L1/L2 human-in-the-loop approval",
+            ? `${summary?.pendingApprovals ?? 0} pending`
+            : "L0/L1/L2 approval guard",
       },
     ];
-  }, [isPro, locale, connectedAccountsCount, bridgeClientsCount, connectedTabs.length, summary]);
+  }, [
+    isPro,
+    locale,
+    hasEmbeddedDesktop,
+    connectedAccountsCount,
+    bridgeClientsCount,
+    connectedTabs.length,
+    summary,
+  ]);
 
   const completedCount = steps.filter((s) => s.done).length;
   const progressPct = Math.round((completedCount / steps.length) * 100);
@@ -214,24 +242,33 @@ export function QuickGuideDrawer({
     locale === "zh"
       ? {
           title: isPro ? "快速上手与工作区诊断" : "3 分钟上手指南",
-          subtitle: isPro
-            ? "实时检查账号、浏览器桥接状态，并执行常用快捷操作。"
-            : "跟着下面 3 步，轻松把一条视频同步发到多个平台。",
           checklistHeading: isPro ? "配置进度" : "上手清单",
           completedBadge: `${completedCount} / ${steps.length} 已完成`,
-          bridgeHeading: isPro ? "Chrome 扩展桥接实时状态" : "浏览器小助手",
-          bridgeStatusOnline: isPro
-            ? `${bridgeClientsCount} 个客户端在线`
-            : `浏览器小助手：已连通 ${connectedTabs.length} 个网页`,
-          bridgeStatusOffline: isPro ? "未连接" : "还没连上？按下面步骤安装",
-          bridgeNoTabs: isPro
-            ? "暂未检测到已登录的社交平台标签页。保持小红书、知乎或 B站页面打开，扩展会自动上报。"
-            : "小助手已连上！在浏览器里打开并登录 B站、小红书或知乎网页，这里就会自动显示。",
-          installSteps: [
-            "1. 打开 Chrome 或 Edge 浏览器，在地址栏输入 chrome://extensions 并开启右上角「开发者模式」",
-            "2. 点击「加载已解压的扩展程序」，选择本项目里的 extension 文件夹",
-            "3. 登录 B站、小红书或知乎网页，小助手就会自动连通",
-          ],
+          bridgeHeading: hasEmbeddedDesktop
+            ? "内置桌面浏览器"
+            : isPro
+              ? "Chrome 扩展桥接实时状态"
+              : "浏览器小助手",
+          bridgeStatusOnline: hasEmbeddedDesktop
+            ? "已启用"
+            : isPro
+              ? `${bridgeClientsCount} 个客户端在线`
+              : `已连通 ${connectedTabs.length} 个网页`,
+          bridgeStatusOffline: "未连接",
+          bridgeNoTabs: hasEmbeddedDesktop
+            ? "在左侧选择平台，在网页中登录"
+            : "打开已登录的平台网页即可识别",
+          installSteps: hasEmbeddedDesktop
+            ? [
+                "1. 在左侧栏选择任意社交平台（如 B站、小红书、知乎）",
+                "2. 点击登录，在打开的平台网页中登录账号",
+                "3. 登录后即可在工作台校验账号、同步评论与发布内容",
+              ]
+            : [
+                "1. 打开 chrome://extensions 开启开发者模式",
+                "2. 加载已解压扩展：选择 extension 目录",
+                "3. 登录平台网页自动连通",
+              ],
           quickActionsHeading: "快捷操作",
           addAccount: isPro ? "添加社交账号" : "去绑定账号",
           openSettings: isPro ? "打开人设与 MCP 设置" : "打开设置",
@@ -242,24 +279,33 @@ export function QuickGuideDrawer({
         }
       : {
           title: isPro ? "Quick Guide & Workspace Health" : "Quick Start Guide",
-          subtitle: isPro
-            ? "Live onboarding checklist, browser bridge tabs, and backup actions."
-            : "Follow these 3 simple steps to share your content across platforms.",
           checklistHeading: isPro ? "Setup Checklist" : "Getting Started",
           completedBadge: `${completedCount} / ${steps.length} Complete`,
-          bridgeHeading: isPro ? "Live Chrome Extension Bridge" : "Browser Helper",
-          bridgeStatusOnline: isPro
-            ? `${bridgeClientsCount} client${bridgeClientsCount === 1 ? "" : "s"} online`
-            : `Browser Helper: ${connectedTabs.length} tab${connectedTabs.length === 1 ? "" : "s"} connected`,
-          bridgeStatusOffline: isPro ? "Offline" : "Not connected yet? Follow the steps below",
-          bridgeNoTabs: isPro
-            ? "No logged-in social tabs detected yet. Keep Xiaohongshu, Zhihu, or Bilibili open in Chrome/Edge."
-            : "Browser Helper is connected! Open and sign in to Bilibili, Xiaohongshu, or Zhihu in your browser to see them here.",
-          installSteps: [
-            "1. Open chrome://extensions in Chrome or Edge and turn on Developer Mode",
-            "2. Click 'Load unpacked' and choose this project's extension folder",
-            "3. Sign in to Bilibili, Xiaohongshu, or Zhihu — it connects automatically",
-          ],
+          bridgeHeading: hasEmbeddedDesktop
+            ? "Built-in Desktop Browser"
+            : isPro
+              ? "Live Chrome Extension Bridge"
+              : "Browser Helper",
+          bridgeStatusOnline: hasEmbeddedDesktop
+            ? "Active"
+            : isPro
+              ? `${bridgeClientsCount} client${bridgeClientsCount === 1 ? "" : "s"} online`
+              : `${connectedTabs.length} tab${connectedTabs.length === 1 ? "" : "s"} connected`,
+          bridgeStatusOffline: "Offline",
+          bridgeNoTabs: hasEmbeddedDesktop
+            ? "Select a platform in the sidebar to sign in"
+            : "Open a logged-in platform tab",
+          installSteps: hasEmbeddedDesktop
+            ? [
+                "1. Select a platform from the left sidebar (e.g. Bilibili, Xiaohongshu, Zhihu)",
+                "2. Sign in on the platform page",
+                "3. Verify accounts, sync comments, and publish right inside the app",
+              ]
+            : [
+                "1. Open chrome://extensions, enable Developer Mode",
+                "2. Load unpacked extension/ folder",
+                "3. Sign in to platform tabs",
+              ],
           quickActionsHeading: "Quick Actions",
           addAccount: isPro ? "Add Social Account" : "Connect Account",
           openSettings: isPro ? "Open Persona & MCP Settings" : "Open Settings",
@@ -325,35 +371,19 @@ export function QuickGuideDrawer({
             borderBottom: "1px solid var(--border)",
           }}
         >
-          <div>
-            <h2
-              id={titleId}
-              style={{ margin: 0, fontSize: 16.5, fontWeight: 700, letterSpacing: "-0.02em" }}
-            >
-              {copy.title}
-            </h2>
-            <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--text-muted)" }}>
-              {copy.subtitle}
-            </p>
-          </div>
+          <h2
+            id={titleId}
+            style={{ margin: 0, fontSize: 16.5, fontWeight: 700, letterSpacing: "-0.02em" }}
+          >
+            {copy.title}
+          </h2>
           <button
             type="button"
             className="icon-btn"
             aria-label={t.dismiss}
             onClick={onClose}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <X size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
 
@@ -474,11 +504,13 @@ export function QuickGuideDrawer({
                 <Icons.Plug size={15} />
                 <span style={{ fontSize: 13, fontWeight: 700 }}>{copy.bridgeHeading}</span>
               </div>
-              <span className={`mac-pill ${bridgeClientsCount > 0 ? "ok" : "neutral"}`}>
+              <span
+                className={`mac-pill ${hasEmbeddedDesktop || bridgeClientsCount > 0 ? "ok" : "neutral"}`}
+              >
                 <span
-                  className={`status-dot ${bridgeClientsCount > 0 ? "ok" : "warn"}`}
+                  className={`status-dot ${hasEmbeddedDesktop || bridgeClientsCount > 0 ? "ok" : "warn"}`}
                 />
-                {bridgeClientsCount > 0
+                {hasEmbeddedDesktop || bridgeClientsCount > 0
                   ? copy.bridgeStatusOnline
                   : copy.bridgeStatusOffline}
               </span>
@@ -550,7 +582,7 @@ export function QuickGuideDrawer({
                   );
                 })}
               </div>
-            ) : bridgeClientsCount === 0 && !isPro ? (
+            ) : hasEmbeddedDesktop || (bridgeClientsCount === 0 && !isPro) ? (
               <div
                 className="mac-stack-sm"
                 style={{

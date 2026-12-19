@@ -1,4 +1,20 @@
 import React from "react";
+import {
+  ArrowRight as LucideArrowRight,
+  Check as LucideCheck,
+  Clock as LucideClock,
+  Copy as LucideCopy,
+  Inbox as LucideInbox,
+  LayoutGrid as LucideLayoutGrid,
+  Moon as LucideMoon,
+  Plug as LucidePlug,
+  RefreshCw as LucideRefreshCw,
+  ShieldAlert as LucideShieldAlert,
+  ShieldCheck as LucideShieldCheck,
+  SlidersHorizontal as LucideSlidersHorizontal,
+  Sparkles as LucideSparkles,
+  Sun as LucideSun,
+} from "lucide-react";
 import type { PlatformId } from "./api";
 
 export interface PlatformMeta {
@@ -10,7 +26,7 @@ export interface PlatformMeta {
   tintLight: string;
   tintDark: string;
   ruleHint: string;
-  description: string;
+  description?: string;
 }
 
 export const ALL_PLATFORMS: PlatformId[] = [
@@ -31,8 +47,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#111827",
     tintLight: "rgba(17, 24, 39, 0.08)",
     tintDark: "rgba(255, 255, 255, 0.12)",
-    ruleHint: "<= 280 chars · URLs auto-moved to follow-up reply",
-    description: "Official OAuth 2.0 API channel with link-surcharge avoidance.",
+    ruleHint: "≤280 chars · link in reply",
   },
   bluesky: {
     id: "bluesky",
@@ -42,8 +57,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#0085FF",
     tintLight: "rgba(0, 133, 255, 0.10)",
     tintDark: "rgba(0, 133, 255, 0.18)",
-    ruleHint: "<= 300 graphemes · AT Protocol native post",
-    description: "Official AT Protocol app-password channel.",
+    ruleHint: "≤300 chars",
   },
   xiaohongshu: {
     id: "xiaohongshu",
@@ -53,8 +67,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#FF2442",
     tintLight: "rgba(255, 36, 66, 0.10)",
     tintDark: "rgba(255, 36, 66, 0.18)",
-    ruleHint: "<= 20-char title · <= 1000-char note body",
-    description: "Local Chrome/Edge MV3 browser session bridge.",
+    ruleHint: "Title ≤20 · Body ≤1000",
   },
   zhihu: {
     id: "zhihu",
@@ -64,8 +77,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#0066FF",
     tintLight: "rgba(0, 102, 255, 0.10)",
     tintDark: "rgba(0, 102, 255, 0.18)",
-    ruleHint: "Structured long-form post · technical breakdown",
-    description: "Local Chrome/Edge MV3 browser session bridge.",
+    ruleHint: "Long-form",
   },
   bilibili: {
     id: "bilibili",
@@ -75,8 +87,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#FB7299",
     tintLight: "rgba(251, 114, 153, 0.12)",
     tintDark: "rgba(251, 114, 153, 0.20)",
-    ruleHint: "Dynamic feed update · community-friendly tone",
-    description: "Local Chrome/Edge MV3 browser session bridge.",
+    ruleHint: "Feed",
   },
   wechat_mp: {
     id: "wechat_mp",
@@ -86,8 +97,7 @@ export const PLATFORM_META: Record<PlatformId, PlatformMeta> = {
     accent: "#07C160",
     tintLight: "rgba(7, 193, 96, 0.10)",
     tintDark: "rgba(7, 193, 96, 0.18)",
-    ruleHint: "Draft-box push only (manual publish in MP console)",
-    description: "Official WeChat MP API targeting Draft Box.",
+    ruleHint: "Draft Box",
   },
 };
 
@@ -131,26 +141,35 @@ export function PlatformIcon({
     case "xiaohongshu":
       return (
         <svg {...common}>
-          <rect x="3" y="3" width="18" height="18" rx="5" fill="currentColor" fillOpacity="0.16" />
-          <path
-            d="M7.5 8.5h9M7.5 12h6.5M7.5 15.5h8"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-          />
-          <circle cx="16.8" cy="12" r="1.4" fill="currentColor" />
+          <text
+            x="12"
+            y="12.5"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="currentColor"
+            fontSize="17"
+            fontWeight="800"
+            fontFamily="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          >
+            红
+          </text>
         </svg>
       );
     case "zhihu":
       return (
         <svg {...common}>
-          <path
-            d="M5 7h6.5M8.2 4.5v13.5M5.2 12.2h6.2M8.2 12.2c-.6 2.8-1.8 5-3.4 6.3M8.5 13.8c1.1 1.3 2 2.6 2.7 3.8M13.8 7h5.4v10.5h-5.4V7Z"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <text
+            x="12"
+            y="12.5"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="currentColor"
+            fontSize="17"
+            fontWeight="800"
+            fontFamily="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          >
+            知
+          </text>
         </svg>
       );
     case "bilibili":
@@ -199,101 +218,34 @@ export function PlatformIcon({
 
 type IconProps = { size?: number; className?: string };
 
-const svgBase = (size = 16, className?: string) => ({
-  width: size,
-  height: size,
-  viewBox: "0 0 24 24",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 1.8,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
+const iconBase = (size = 16, className?: string) => ({
+  size,
+  strokeWidth: 1.85,
   className,
   "aria-hidden": true as const,
 });
 
 export const Icons = {
-  Grid: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <rect x="3" y="3" width="7" height="7" rx="1.8" />
-      <rect x="14" y="3" width="7" height="7" rx="1.8" />
-      <rect x="3" y="14" width="7" height="7" rx="1.8" />
-      <rect x="14" y="14" width="7" height="7" rx="1.8" />
-    </svg>
-  ),
-  Sparkles: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
-      <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z" />
-    </svg>
-  ),
-  Inbox: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M3 13l2.2-7.2A2 2 0 0 1 7.1 4.5h9.8a2 2 0 0 1 1.9 1.3L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z" />
-      <path d="M3 13h5.5l1.5 2.5h4l1.5-2.5H21" />
-    </svg>
-  ),
+  Grid: ({ size, className }: IconProps) => <LucideLayoutGrid {...iconBase(size, className)} />,
+  Sparkles: ({ size, className }: IconProps) => <LucideSparkles {...iconBase(size, className)} />,
+  Inbox: ({ size, className }: IconProps) => <LucideInbox {...iconBase(size, className)} />,
   ShieldCheck: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M12 3l7.5 3v5.5c0 4.8-3.2 8.6-7.5 9.8-4.3-1.2-7.5-5-7.5-9.8V6L12 3Z" />
-      <path d="M8.8 12.2l2.1 2.1 4.4-4.4" />
-    </svg>
+    <LucideShieldCheck {...iconBase(size, className)} />
   ),
   Sliders: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M4 7h16M4 17h16" />
-      <circle cx="9" cy="7" r="2.2" fill="var(--bg-surface)" />
-      <circle cx="15" cy="17" r="2.2" fill="var(--bg-surface)" />
-    </svg>
+    <LucideSlidersHorizontal {...iconBase(size, className)} />
   ),
-  Refresh: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M20 11a8 8 0 1 0 2 5.3" />
-      <path d="M20 4v7h-7" />
-    </svg>
-  ),
-  Sun: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  ),
-  Moon: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M20.2 14.5A8.2 8.2 0 1 1 9.5 3.8a6.4 6.4 0 0 0 10.7 10.7Z" />
-    </svg>
-  ),
-  Plug: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4" />
-    </svg>
-  ),
-  Check: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  ),
-  Copy: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  ),
+  Refresh: ({ size, className }: IconProps) => <LucideRefreshCw {...iconBase(size, className)} />,
+  Sun: ({ size, className }: IconProps) => <LucideSun {...iconBase(size, className)} />,
+  Moon: ({ size, className }: IconProps) => <LucideMoon {...iconBase(size, className)} />,
+  Plug: ({ size, className }: IconProps) => <LucidePlug {...iconBase(size, className)} />,
+  Check: ({ size, className }: IconProps) => <LucideCheck {...iconBase(size, className)} />,
+  Copy: ({ size, className }: IconProps) => <LucideCopy {...iconBase(size, className)} />,
   ArrowRight: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
+    <LucideArrowRight {...iconBase(size, className)} />
   ),
   ShieldAlert: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <path d="M12 3l7.5 3v5.5c0 4.8-3.2 8.6-7.5 9.8-4.3-1.2-7.5-5-7.5-9.8V6L12 3Z" />
-      <path d="M12 9v4M12 16.5h.01" />
-    </svg>
+    <LucideShieldAlert {...iconBase(size, className)} />
   ),
-  Clock: ({ size, className }: IconProps) => (
-    <svg {...svgBase(size, className)}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5v4.8l3 1.8" />
-    </svg>
-  ),
+  Clock: ({ size, className }: IconProps) => <LucideClock {...iconBase(size, className)} />,
 };

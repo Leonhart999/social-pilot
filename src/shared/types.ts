@@ -35,6 +35,7 @@ export type CommentStatus =
   | "new"
   | "triaged"
   | "reply_pending_approval"
+  | "reply_handoff"
   | "replied"
   | "ignored"
   | "blocked";
@@ -99,6 +100,7 @@ export interface PromoSourceInput {
   highlights?: string[];
   mediaPaths?: string[];
   targetPlatforms: PlatformId[];
+  accountByPlatform?: Partial<Record<PlatformId, string>>;
   personaId?: string;
 }
 
@@ -216,4 +218,205 @@ export interface ProviderReplyResult {
   mode: "replied" | "simulated";
   externalReplyId?: string;
   error?: string;
+}
+
+export interface EmbeddedFillOptions {
+  title?: string | null;
+  body?: string;
+  tags?: string[];
+  mediaPaths?: string[];
+  coverPath?: string | null;
+  cover43Path?: string | null;
+  category?: string | null;
+  copyright?: "original" | "repost";
+  sourceUrl?: string | null;
+  autoSubmit?: boolean;
+}
+
+export interface EmbeddedFillResult {
+  ok: boolean;
+  titleFilled?: boolean;
+  bodyFilled?: boolean;
+  tagsFilled?: number;
+  coverInjected?: boolean;
+  cover43Injected?: boolean;
+  coverReason?: string;
+  copyrightSet?: boolean;
+  categorySelected?: boolean;
+  submitted?: boolean;
+  mediaInjected?: number;
+  mediaReason?: string;
+  url?: string;
+  error?: string;
+}
+
+export type DesktopFillDraftInput = EmbeddedFillOptions;
+export type DesktopFillDraftResult = EmbeddedFillResult;
+
+export interface EmbeddedReadPageOptions {
+  selector?: string;
+  maxTextLength?: number;
+  includeImages?: boolean;
+  includeLinks?: boolean;
+  includeInteractive?: boolean;
+  includeHtml?: boolean;
+}
+
+export interface EmbeddedReadPageResult {
+  ok: boolean;
+  url?: string;
+  title?: string;
+  meta?: Record<string, string>;
+  text?: string;
+  totalTextLength?: number;
+  truncated?: boolean;
+  images?: Array<{ src: string; alt: string; width: number; height: number }>;
+  links?: Array<{ text: string; href: string }>;
+  interactive?: Array<{
+    tag: string;
+    role: string | null;
+    type: string | null;
+    text: string;
+    placeholder: string | null;
+    ariaLabel: string | null;
+    selector: string;
+  }>;
+  html?: string;
+  error?: string;
+}
+
+export interface EmbeddedScreenshotOptions {
+  format?: "png" | "jpeg";
+  quality?: number;
+  savePath?: string;
+  includeBase64?: boolean;
+}
+
+export interface EmbeddedScreenshotResult {
+  ok: boolean;
+  url?: string;
+  format?: "png" | "jpeg";
+  mimeType?: string;
+  width?: number;
+  height?: number;
+  byteLength?: number;
+  savePath?: string;
+  base64?: string;
+  error?: string;
+}
+
+export interface EmbeddedInteractAction {
+  type: "click" | "type" | "scroll" | "wait" | "press";
+  selector?: string;
+  text?: string;
+  index?: number;
+  clear?: boolean;
+  pressEnter?: boolean;
+  x?: number;
+  y?: number;
+  deltaY?: number;
+  to?: "top" | "bottom";
+  timeoutMs?: number;
+  key?: string;
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+export interface EmbeddedBrowserAdapter {
+  getState: () => unknown;
+  openPlatform: (
+    platform: PlatformId,
+    targetUrl?: string,
+    accountKey?: string
+  ) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  checkAuth: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => Promise<{
+    ok: boolean;
+    loggedIn: boolean;
+    loaded?: boolean;
+    handle?: string | null;
+    url?: string;
+    error?: string;
+  }>;
+  fillDraft: (
+    platform: PlatformId,
+    draft: DesktopFillDraftInput,
+    accountKey?: string
+  ) => Promise<DesktopFillDraftResult>;
+  syncComments?: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => Promise<{
+    ok: boolean;
+    comments: Array<{
+      platform: PlatformId;
+      externalCommentId: string;
+      externalPostId: string;
+      externalPostTitle?: string;
+      authorHandle: string;
+      authorName: string;
+      body: string;
+      receivedAt: string;
+    }>;
+    error?: string;
+  }>;
+  replyComment?: (
+    platform: PlatformId,
+    target: {
+      externalPostId?: string;
+      externalCommentId?: string;
+      authorName?: string;
+    },
+    replyText: string,
+    accountKey?: string
+  ) => Promise<{ ok: boolean; mode?: string; url?: string; error?: string }>;
+  navigate?: (
+    platform: PlatformId,
+    targetUrl: string,
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; error?: string }>;
+  reload?: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; error?: string }>;
+  goBack?: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; error?: string }>;
+  goForward?: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; error?: string }>;
+  setZoom?: (
+    platform: PlatformId,
+    factorOrAuto: number | "auto",
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; zoomFactor?: number; zoomMode?: string; error?: string }>;
+  hide?: () => MaybePromise<{ ok: boolean; error?: string }>;
+  hibernate?: (
+    platform: PlatformId,
+    accountKey?: string
+  ) => MaybePromise<{ ok: boolean; state?: unknown; error?: string }>;
+  readPage?: (
+    platform: PlatformId,
+    options?: EmbeddedReadPageOptions,
+    accountKey?: string
+  ) => Promise<EmbeddedReadPageResult>;
+  captureScreenshot?: (
+    platform: PlatformId,
+    options?: EmbeddedScreenshotOptions,
+    accountKey?: string
+  ) => Promise<EmbeddedScreenshotResult>;
+  interact?: (
+    platform: PlatformId,
+    action: EmbeddedInteractAction,
+    accountKey?: string
+  ) => Promise<Record<string, unknown> & { ok: boolean; error?: string }>;
+  evaluate?: (
+    platform: PlatformId,
+    script: string,
+    accountKey?: string
+  ) => Promise<{ ok: boolean; url?: string; value?: unknown; error?: string }>;
 }

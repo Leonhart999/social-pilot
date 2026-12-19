@@ -1,0 +1,76 @@
+/* --------------------------------------------------------------------------
+   18. Responsive Mobile Navigation Drawer (<= 900px) & Reduced Motion
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .icon-btn.mobile-nav-btn {
+    display: inline-flex;
+  }
+
+  .mobile-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    top: 52px;
+    z-index: 45;
+    background: var(--overlay);
+    animation: overlay-fade-in 150ms ease;
+  }
+
+  .mac-main {
+    padding: 16px;
+  }
+
+  .mac-toolbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  [data-desktop-shell="electron"][data-desktop-platform="darwin"] .mac-toolbar {
+    padding-left: 78px;
+  }
+
+  .toolbar-actions {
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .settings-layout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 660px) {
+  .toolbar-cmdk-btn {
+    display: none;
+  }
+
+  .mac-toolbar {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .toolbar-actions {
+    gap: 3px;
+  }
+
+  .window-controls {
+    margin-left: 2px;
+    padding-left: 4px;
+  }
+
+  .win-ctrl-btn {
+    width: 28px;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar-brand .app-title {
+    display: none;
+  }
+}

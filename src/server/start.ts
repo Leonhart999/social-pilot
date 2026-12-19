@@ -1,12 +1,14 @@
 import type { Server as HttpServer } from "node:http";
 import { serve } from "@hono/node-server";
 import { SocialPilotService, type SocialPilotServiceOptions } from "../core/service.js";
+import type { EmbeddedBrowserAdapter } from "../shared/types.js";
 import { createApp } from "./app.js";
 
 export interface ControlPlaneStartOptions extends SocialPilotServiceOptions {
   host?: string;
   port?: number;
   webDistDir?: string;
+  embeddedAdapter?: EmbeddedBrowserAdapter;
 }
 
 export interface RunningControlPlane {
@@ -27,12 +29,13 @@ export async function startControlPlaneServer(
 
   const service = new SocialPilotService({
     dbPath: options.dbPath ?? process.env.SOCIAL_PILOT_DB ?? "data/social-pilot.sqlite",
-    seedIfEmpty: options.seedIfEmpty ?? true,
+    seedIfEmpty: options.seedIfEmpty ?? false,
     llmOptions: options.llmOptions,
     bridgeHub: options.bridgeHub,
+    embeddedAdapter: options.embeddedAdapter,
   });
 
-  const app = createApp(service, options.webDistDir);
+  const app = createApp(service, options.webDistDir, options.embeddedAdapter);
 
   const { server, address, port } = await new Promise<{
     server: HttpServer;

@@ -47,7 +47,7 @@ export interface PersonaProfile {
 
 export interface PostDraft {
   id: string;
-  accountId?: string;
+  accountId?: string | null;
   platform: PlatformId;
   title: string | null;
   body: string;
@@ -81,6 +81,7 @@ export interface InboxComment {
 }
 
 export interface ApprovalItem {
+  accountId: string | null;
   id: string;
   actionType: "publish_post" | "reply_comment";
   targetId: string;
@@ -104,14 +105,6 @@ export interface AuditLogEntry {
   status: string;
   detailJson: Record<string, unknown>;
   createdAt: string;
-}
-
-export interface PlatformQuota {
-  platform: PlatformId;
-  publishUsed: number;
-  publishLimit: number;
-  replyUsed: number;
-  replyLimit: number;
 }
 
 export interface BridgeTabInfo {
@@ -171,7 +164,6 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getDashboard: () => req<DashboardSummary>("/api/dashboard"),
-  getQuotas: () => req<PlatformQuota[]>("/api/quotas"),
   getBridgeStatus: () => req<BridgeStatus>("/api/bridge/status"),
   exportWorkspace: () => req<WorkspaceExport>("/api/export"),
 
@@ -187,6 +179,11 @@ export const api = {
   deleteAccount: (id: string) =>
     req<{ deleted: boolean; id: string }>(`/api/accounts/${id}`, { method: "DELETE" }),
   verifyAccount: (id: string) => req(`/api/accounts/${id}/verify`, { method: "POST" }),
+  reportEmbeddedAuth: (id: string, payload: { loggedIn: boolean; handle?: string | null }) =>
+    req<SocialAccount>(`/api/accounts/${id}/embedded-auth`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   verifyAllAccounts: () =>
     req<VerifyAllResultItem[]>("/api/accounts/verify-all", { method: "POST", body: "{}" }),
   syncComments: (id: string) => req(`/api/accounts/${id}/sync-comments`, { method: "POST" }),
@@ -216,6 +213,7 @@ export const api = {
   updateDraft: (
     id: string,
     patch: {
+      accountId?: string;
       title?: string | null;
       body?: string;
       tags?: string[];
@@ -239,6 +237,7 @@ export const api = {
     mediaPaths?: string[];
     personaId?: string;
     targetPlatforms: PlatformId[];
+    accountByPlatform?: Partial<Record<PlatformId, string>>;
   }) =>
     req<{ drafts: PostDraft[]; approvals: ApprovalItem[]; model: string }>("/api/promo/generate", {
       method: "POST",
@@ -247,7 +246,10 @@ export const api = {
 
   getInbox: () => req<InboxComment[]>("/api/inbox"),
   ingestComment: (payload: Record<string, unknown>) =>
-    req<InboxComment>("/api/inbox/ingest", { method: "POST", body: JSON.stringify(payload) }),
+    req<InboxComment | { skipped: true; reason: string }>("/api/inbox/ingest", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   updateInboxComment: (id: string, patch: { status?: string; manualReply?: string }) =>
     req<InboxComment>(`/api/inbox/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   triageAll: (autoExecuteL0 = false) =>
@@ -259,7 +261,7 @@ export const api = {
 
   getApprovals: () => req<ApprovalItem[]>("/api/approvals"),
   approveAction: (id: string, decisionNote?: string, overrideReplyText?: string) =>
-    req(`/api/approvals/${id}/approve`, {
+    req<{ approval: ApprovalItem }>(`/api/approvals/${id}/approve`, {
       method: "POST",
       body: JSON.stringify({ decisionNote, overrideReplyText }),
     }),
@@ -274,7 +276,7 @@ export const api = {
       body: JSON.stringify({ ids, decision, decisionNote }),
     }),
   retryApproval: (id: string) =>
-    req(`/api/approvals/${id}/retry`, { method: "POST", body: "{}" }),
+    req<{ approval: ApprovalItem }>(`/api/approvals/${id}/retry`, { method: "POST", body: "{}" }),
 
   getAudit: () => req<AuditLogEntry[]>("/api/audit?limit=120"),
 };

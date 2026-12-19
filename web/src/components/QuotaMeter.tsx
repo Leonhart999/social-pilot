@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from "react";
-import type { PlatformId, PlatformQuota } from "../api";
+import type { PlatformId } from "../api";
 import { PLATFORM_META, PlatformIcon } from "../platforms";
+
+export interface PlatformQuota {
+  platform: PlatformId;
+  publishUsed: number;
+  publishLimit: number;
+  replyUsed: number;
+  replyLimit: number;
+}
 
 export interface QuotaMeterProps {
   quotas: PlatformQuota[];

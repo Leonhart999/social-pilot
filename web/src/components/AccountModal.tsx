@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
+import { X } from "lucide-react";
 import type { PlatformId, SocialAccount } from "../api";
 import { type Locale, MESSAGES } from "../i18n";
 import { ALL_PLATFORMS, PLATFORM_META, PlatformIcon } from "../platforms";
@@ -51,6 +52,9 @@ export function AccountModal({
 }: AccountModalProps) {
   const isEditing = Boolean(initialAccount);
   const isPro = uiMode === "pro";
+  const hasEmbeddedDesktop = Boolean(
+    typeof window !== "undefined" && window.socialPilotDesktop?.embeddedBrowser,
+  );
   const t = MESSAGES[locale];
   const titleId = useId();
 
@@ -115,39 +119,21 @@ export function AccountModal({
       ? {
           titleCreate: "绑定社交平台账号",
           titleEdit: "编辑账号信息",
-          subtitleCreate: isPro
-            ? "绑定新平台账号，支持官方 API 或本地 Chrome 桥接会话。"
-            : "选好你想发的平台，填个好认的昵称就能开始使用。",
-          subtitleEdit: isPro
-            ? "更新账号信息、通道模式、模拟发布开关或可选 API 凭据。"
-            : "修改账号备注名、主页名称或连接凭据。",
           platformLabel: "选择平台",
-          platformLockedHint: "已绑定账号不可更换平台",
           displayNameLabel: isPro ? "显示名称" : "账号备注名",
-          displayNamePlaceholder: "例如：我的 B站主号 / 小红书日常号",
+          displayNamePlaceholder: "例如：B站主号",
           handleLabel: isPro ? "账号 Handle / ID" : "平台昵称或主页 ID",
-          handlePlaceholder: "例如：@你的昵称 或 主页 ID",
+          handlePlaceholder: "@昵称 或 ID",
           channelLabel: isPro ? "连接通道" : "连接方式",
           channelOfficial: isPro ? t.officialApi : "账号直连",
-          channelBridge: isPro ? t.browserBridge : "浏览器小助手",
-          advancedSummary: "高级选项（一般不用改）",
+          channelBridge: hasEmbeddedDesktop ? "内置网页" : isPro ? t.browserBridge : "浏览器小助手",
+          advancedSummary: "高级选项",
           simulateLabel: isPro
-            ? "启用模拟 / Dry-Run 模式"
-            : "仅本地演练（不会真的发到平台）",
-          simulateHint: isPro
-            ? "开启后仅在本地演练发布与回复流程，不会向真实平台发送请求。"
-            : "勾选后只在本机预览发布效果，不会真的把内容发出去，适合先试用。",
-          browserHelperReassurance:
-            "无需输入密码！只需安装浏览器小助手并在浏览器登录该平台，填个方便你自己认出的昵称即可。",
-          xGuide:
-            "填写 X 平台的访问令牌（Token）即可在确认后自动发帖和回复评论；暂时没有也可以先留空保存。",
-          blueskyGuide:
-            "请填写 Bluesky 的「应用专用密码」（可在 Bluesky 设置 → 隐私与安全 → App Passwords 生成，不是登录密码）。",
-          wechatGuide:
-            "请填写微信公众号后台的 AppID 和 AppSecret（在公众平台 → 设置与开发 → 基本配置中查看）。文章只会推送到草稿箱，不会自动群发。",
+            ? "模拟 / Dry-Run"
+            : "本地演练（不真实发布）",
           credentialsTitle: isPro
-            ? "可选 API 凭据（留空则保留/跳过）"
-            : "平台连接凭据（可先留空）",
+            ? "API 凭据（可选）"
+            : "连接凭据（可选）",
           showSecrets: "显示内容",
           hideSecrets: "隐藏内容",
           bearerTokenLabel: isPro ? "X Bearer Token / OAuth Token" : "X 访问令牌 (Token)",
@@ -158,9 +144,6 @@ export function AccountModal({
           wechatAppIdPlaceholder: "例如：wx1234567890abcdef",
           wechatAppSecretLabel: "微信公众号 AppSecret",
           wechatAppSecretPlaceholder: "输入公众号 AppSecret...",
-          bridgeNote: isPro
-            ? "当前选择浏览器桥接模式；若后续切换为官方 API，可预先填写凭据。"
-            : "当前正在使用浏览器小助手连接，下面的凭据可以不填。",
           requiredError: "请填写账号备注名和平台昵称 / ID。",
           cancel: "取消",
           save: "保存修改",
@@ -173,39 +156,19 @@ export function AccountModal({
       : {
           titleCreate: "Connect Account",
           titleEdit: "Edit Account",
-          subtitleCreate: isPro
-            ? "Connect a platform via Official API or the local Chrome Browser Bridge."
-            : "Pick a platform and add a nickname you recognize to get started.",
-          subtitleEdit: isPro
-            ? "Update account identity, channel mode, dry-run simulation, or optional API credentials."
-            : "Update your account nickname, handle, or connection details.",
           platformLabel: "Choose Platform",
-          platformLockedHint: "Platform cannot be changed when editing an existing account",
           displayNameLabel: isPro ? "Display Name" : "Account Nickname",
-          displayNamePlaceholder: "e.g. Main Bilibili Channel / Daily Vlog",
+          displayNamePlaceholder: "e.g. Main Channel",
           handleLabel: "Account Handle / ID",
-          handlePlaceholder: "e.g. @yourhandle or profile ID",
+          handlePlaceholder: "@handle or ID",
           channelLabel: isPro ? "Connection Channel" : "Connection Method",
           channelOfficial: isPro ? t.officialApi : "Direct Account",
-          channelBridge: isPro ? t.browserBridge : "Browser Helper",
-          advancedSummary: "Advanced options (usually no need to change)",
+          channelBridge: hasEmbeddedDesktop ? "Built-in Web" : isPro ? t.browserBridge : "Browser Helper",
+          advancedSummary: "Advanced",
           simulateLabel: isPro
-            ? "Simulate / Dry-Run Mode"
-            : "Local practice mode (won't post live)",
-          simulateHint: isPro
-            ? "Test publishing and replies locally without sending live requests to the platform."
-            : "Preview publishing locally without sending anything to your real social accounts.",
-          browserHelperReassurance:
-            "No password needed! Just install the Browser Helper and stay signed in on your browser, then enter a nickname you recognize.",
-          xGuide:
-            "Add your X access token so posts and replies can be sent after your confirmation. You can also leave it blank for now.",
-          blueskyGuide:
-            "Enter a Bluesky App Password (generate one under Bluesky Settings -> Privacy & Security -> App Passwords, not your main login password).",
-          wechatGuide:
-            "Enter your WeChat Official Account AppID and AppSecret (from WeChat MP -> Settings -> Basic Configuration). Posts are sent to Draft Box only.",
-          credentialsTitle: isPro
-            ? "Optional API Credentials"
-            : "Account Credentials (optional for now)",
+            ? "Dry-Run Mode"
+            : "Dry-Run (no live posts)",
+          credentialsTitle: "Credentials (optional)",
           showSecrets: "Show",
           hideSecrets: "Hide",
           bearerTokenLabel: isPro ? "X Bearer Token / OAuth Token" : "X Access Token",
@@ -216,9 +179,6 @@ export function AccountModal({
           wechatAppIdPlaceholder: "e.g. wx1234567890abcdef",
           wechatAppSecretLabel: "WeChat Official Account AppSecret",
           wechatAppSecretPlaceholder: "Enter WeChat AppSecret...",
-          bridgeNote: isPro
-            ? "Browser Bridge is active; credentials below are optional unless using Official API."
-            : "Using Browser Helper — no credentials needed below.",
           requiredError: "Please enter an account nickname and handle.",
           cancel: "Cancel",
           save: "Save Changes",
@@ -296,16 +256,6 @@ export function AccountModal({
 
   const hasApiCredentials =
     platform === "x" || platform === "bluesky" || platform === "wechat_mp";
-  const showBrowserReassurance = isBrowserHelperPlatform(platform);
-
-  const platformCredentialGuide =
-    platform === "x"
-      ? copy.xGuide
-      : platform === "bluesky"
-        ? copy.blueskyGuide
-        : platform === "wechat_mp"
-          ? copy.wechatGuide
-          : null;
 
   const channelAndSimulateControls = (
     <div className="mac-stack-sm" style={{ gap: 12 }}>
@@ -334,7 +284,7 @@ export function AccountModal({
       <label
         style={{
           display: "flex",
-          alignItems: "flex-start",
+          alignItems: "center",
           gap: 10,
           padding: "10px 12px",
           borderRadius: "var(--radius-sm)",
@@ -348,16 +298,11 @@ export function AccountModal({
           checked={simulate}
           disabled={busy}
           onChange={(e) => setSimulate(e.target.checked)}
-          style={{ marginTop: 2, accentColor: "var(--accent)" }}
+          style={{ accentColor: "var(--accent)" }}
         />
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
-            {copy.simulateLabel}
-          </div>
-          <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-            {copy.simulateHint}
-          </div>
-        </div>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>
+          {copy.simulateLabel}
+        </span>
       </label>
     </div>
   );
@@ -422,17 +367,12 @@ export function AccountModal({
             >
               <PlatformIcon platform={platform} size={18} />
             </span>
-            <div>
-              <h2
-                id={titleId}
-                style={{ margin: 0, fontSize: 16, fontWeight: 700, letterSpacing: "-0.02em" }}
-              >
-                {isEditing ? copy.titleEdit : copy.titleCreate}
-              </h2>
-              <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "var(--text-muted)" }}>
-                {isEditing ? copy.subtitleEdit : copy.subtitleCreate}
-              </p>
-            </div>
+            <h2
+              id={titleId}
+              style={{ margin: 0, fontSize: 16, fontWeight: 700, letterSpacing: "-0.02em" }}
+            >
+              {isEditing ? copy.titleEdit : copy.titleCreate}
+            </h2>
           </div>
           <button
             type="button"
@@ -441,34 +381,14 @@ export function AccountModal({
             disabled={busy}
             onClick={onClose}
           >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <X size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: "16px 20px 20px" }}>
           <div className="mac-stack-sm" style={{ gap: 14 }}>
             <div>
-              <div className="mac-between" style={{ marginBottom: 6 }}>
-                <label className="mac-label" style={{ marginBottom: 0 }}>
-                  {copy.platformLabel}
-                </label>
-                {isEditing && (
-                  <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                    {copy.platformLockedHint}
-                  </span>
-                )}
-              </div>
+              <label className="mac-label">{copy.platformLabel}</label>
               <div
                 style={{
                   display: "grid",
@@ -528,23 +448,6 @@ export function AccountModal({
                 })}
               </div>
             </div>
-
-            {showBrowserReassurance && (
-              <div
-                style={{
-                  padding: "11px 13px",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--accent)",
-                  background: "var(--accent-soft)",
-                  color: "var(--accent-text)",
-                  fontSize: 12.5,
-                  lineHeight: 1.55,
-                  fontWeight: 500,
-                }}
-              >
-                {copy.browserHelperReassurance}
-              </div>
-            )}
 
             <div
               style={{
@@ -608,28 +511,6 @@ export function AccountModal({
                     {showSecrets ? copy.hideSecrets : copy.showSecrets}
                   </button>
                 </div>
-
-                {platformCredentialGuide && (
-                  <div
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: "var(--radius-sm)",
-                      background: "var(--bg-surface)",
-                      border: "1px solid var(--border)",
-                      fontSize: 12,
-                      color: "var(--text-secondary)",
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    {platformCredentialGuide}
-                  </div>
-                )}
-
-                {channel === "browser_bridge" && (
-                  <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                    {copy.bridgeNote}
-                  </div>
-                )}
 
                 {platform === "x" && (
                   <div>

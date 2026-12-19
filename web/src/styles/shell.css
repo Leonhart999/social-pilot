@@ -1,0 +1,302 @@
+/* --------------------------------------------------------------------------
+   4. Shell & Top Toolbar
+   -------------------------------------------------------------------------- */
+
+.mac-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-1);
+}
+
+.mac-toolbar {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  z-index: 30;
+}
+
+/* Integrated desktop titlebar: single-row draggable toolbar with custom window controls */
+[data-desktop-shell="electron"] .mac-toolbar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+[data-desktop-shell="electron"][data-desktop-platform="darwin"] .mac-toolbar {
+  padding-left: 80px;
+}
+
+[data-desktop-shell="electron"] .mac-toolbar button,
+[data-desktop-shell="electron"] .mac-toolbar a,
+[data-desktop-shell="electron"] .mac-toolbar input,
+[data-desktop-shell="electron"] .mac-toolbar select,
+[data-desktop-shell="electron"] .mac-toolbar [role="button"],
+[data-desktop-shell="electron"] .mac-toolbar .window-controls {
+  -webkit-app-region: no-drag;
+}
+
+.window-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  -webkit-app-region: no-drag;
+}
+
+.win-ctrl-btn {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.win-ctrl-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.win-ctrl-btn:active {
+  background: var(--bg-selected);
+}
+
+.win-ctrl-btn.close:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+.win-ctrl-btn.close:active {
+  background: #c50f1f;
+  color: #ffffff;
+}
+
+.toolbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.icon-btn.mobile-nav-btn {
+  display: none;
+  width: var(--h-control);
+  height: var(--h-control);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.mobile-nav-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.mobile-nav-btn:active {
+  transform: scale(0.97);
+}
+
+.app-emblem {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0066cc 0%, #4f46e5 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 102, 204, 0.28);
+  flex-shrink: 0;
+}
+
+.app-title {
+  font-size: var(--fs-strong);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: var(--h-control);
+  height: var(--h-control);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.icon-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   5. Workspace Body & Collapsible Sidebar
+   -------------------------------------------------------------------------- */
+
+.mac-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--h-nav-row);
+  padding: 5px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.sidebar-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.sidebar-item:active {
+  transform: scale(0.98);
+}
+
+.sidebar-item.active {
+  background: var(--bg-selected);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.sidebar-count {
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-3);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   6. Main Content Layout & Typography
+   -------------------------------------------------------------------------- */
+
+.mac-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: scroll;
+  padding: var(--space-main-y) var(--space-main-x) 40px;
+  background: var(--bg-app);
+}
+
+.mac-container {
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.mac-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-stack);
+}
+
+.mac-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mac-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mac-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--fs-page);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-1);
+}

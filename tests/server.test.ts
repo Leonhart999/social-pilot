@@ -8,6 +8,51 @@ import { createSocialPilotMcpServer } from "../src/mcp/server.js";
 import { createApp } from "../src/server/app.js";
 
 describe("SocialPilot End-to-End API & Approval Flow", () => {
+  it("requires explicit account binding for local drafts and rejects cross-platform assignment", async () => {
+    const service = new SocialPilotService({ dbPath: ":memory:", seedIfEmpty: true, llmOptions: { mockMode: true } });
+    try {
+      for (const account of service.store.accounts.list()) {
+        if (account.platform === "x") service.deleteAccount(account.id);
+      }
+      const { draft, approval } = service.createDraft({ platform: "x", body: "Local draft" });
+      expect(draft.status).toBe("draft");
+      expect(approval).toBeNull();
+      expect(() => service.resubmitDraft(draft.id)).toThrow(/account/i);
+      expect(() => service.updateDraft(draft.id, { accountId: "demo-zhihu" })).toThrow(/account/i);
+      const target = service.upsertAccount({ platform: "x", handle: "local", displayName: "Local", channel: "official_api", configJson: { simulate: true } });
+      service.updateDraft(draft.id, { accountId: target.id });
+      expect(service.resubmitDraft(draft.id).approval?.accountId).toBe(target.id);
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("keeps campaign drafts bound to the chosen account even after it is deleted", async () => {
+    const service = new SocialPilotService({ dbPath: ":memory:", seedIfEmpty: true, llmOptions: { mockMode: true } });
+    try {
+      const app = createApp(service);
+      const alt = service.upsertAccount({ platform: "x", handle: "alt", displayName: "Alt", channel: "official_api", configJson: { simulate: true } });
+      const response = await app.request("/api/promo/generate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Release", summary: "Changes", targetPlatforms: ["x"], accountByPlatform: { x: alt.id } }),
+      });
+      expect(response.status).toBe(201);
+      const { drafts, approvals } = await response.json() as { drafts: Array<{ accountId: string }>; approvals: Array<{ id: string; accountId: string }> };
+      expect(drafts[0]?.accountId).toBe(alt.id);
+      expect(approvals[0]?.accountId).toBe(alt.id);
+      const external = { platform: "x" as const, externalCommentId: "same-id", externalPostId: "post", authorName: "Visitor", authorHandle: "visitor", body: "Hello" };
+      const first = service.ingestComment({ ...external, accountId: "demo-x" });
+      const second = service.ingestComment({ ...external, accountId: alt.id });
+      expect(second?.accountId).toBe(alt.id);
+      expect(first?.id).not.toBe(second?.id);
+      expect(service.ingestComment({ ...external, accountId: alt.id })?.id).toBe(second?.id);
+      service.deleteAccount(alt.id);
+      await expect(service.approveAction(approvals[0]!.id)).rejects.toThrow(/account/i);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("runs promo generation -> approval queue -> publish -> audit log", async () => {
     const service = new SocialPilotService({
       dbPath: ":memory:",
@@ -139,7 +184,7 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     await service.close();
   });
 
-  it("tracks daily quotas, refunds quota on provider failure, and retries failed approvals", async () => {
+  it("handles provider failure, retries failed approvals, and surfaces thrown errors", async () => {
     const service = new SocialPilotService({
       dbPath: ":memory:",
       seedIfEmpty: true,
@@ -150,11 +195,11 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     const { approval } = service.createDraft({
       platform: "x",
       accountId: "demo-x",
-      body: "Testing quota refund and retry behavior.",
+      body: "Testing failure and retry behavior.",
     });
     expect(approval).not.toBeNull();
 
-    // Force provider to return !ok first -> quota should be refunded to 0
+    // Force provider to return !ok first
     const xProvider = service.providers.get("x");
     const spy = vi.spyOn(xProvider, "publishPost").mockResolvedValueOnce({
       ok: false,
@@ -165,16 +210,7 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     const failRes = await app.request(`/api/approvals/${approval!.id}/approve`, { method: "POST" });
     expect(failRes.status).toBe(422);
 
-    const quotasAfterFail = (await (await app.request("/api/quotas")).json()) as Array<{
-      platform: string;
-      publishUsed: number;
-      publishLimit: number;
-    }>;
-    const xQuotaAfterFail = quotasAfterFail.find((q) => q.platform === "x");
-    expect(xQuotaAfterFail?.publishUsed).toBe(0);
-    expect(quotasAfterFail).toHaveLength(6);
-
-    // Retry should succeed and increment publishUsed to 1
+    // Retry should succeed
     spy.mockRestore();
     const retryRes = await app.request(`/api/approvals/${approval!.id}/retry`, { method: "POST" });
     expect(retryRes.status).toBe(200);
@@ -182,17 +218,11 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     expect(retryData.ok).toBe(true);
     expect(retryData.approval.status).toBe("executed");
 
-    const quotasAfterRetry = (await (await app.request("/api/quotas")).json()) as Array<{
-      platform: string;
-      publishUsed: number;
-    }>;
-    expect(quotasAfterRetry.find((q) => q.platform === "x")?.publishUsed).toBe(1);
-
-    // Provider throwing should also refund quota
+    // Provider throwing should return 400
     const { approval: throwApproval } = service.createDraft({
       platform: "x",
       accountId: "demo-x",
-      body: "Testing quota refund on thrown error.",
+      body: "Testing thrown error handling.",
     });
     const throwSpy = vi
       .spyOn(xProvider, "publishPost")
@@ -202,12 +232,6 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     });
     expect(throwRes.status).toBe(400);
     throwSpy.mockRestore();
-
-    const quotasAfterThrow = (await (await app.request("/api/quotas")).json()) as Array<{
-      platform: string;
-      publishUsed: number;
-    }>;
-    expect(quotasAfterThrow.find((q) => q.platform === "x")?.publishUsed).toBe(1);
 
     await service.close();
   });
@@ -493,6 +517,591 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
     expect(zeroAudit).toEqual([]);
     const negAudit = (await (await app.request("/api/audit?limit=-5")).json()) as unknown[];
     expect(negAudit).toEqual([]);
+
+    await service.close();
+  });
+
+  it("exposes desktop embedded browser bridge endpoints when adapter is attached", async () => {
+    const service = new SocialPilotService({
+      dbPath: ":memory:",
+      seedIfEmpty: true,
+      llmOptions: { mockMode: true },
+    });
+
+    // Without adapter: health reports desktopEmbedded=false and fill returns 503
+    const headlessApp = createApp(service);
+    const headlessHealth = (await (await headlessApp.request("/api/health")).json()) as {
+      desktopEmbedded: boolean;
+    };
+    expect(headlessHealth.desktopEmbedded).toBe(false);
+    const unavailableRes = await headlessApp.request("/api/desktop/embedded/bilibili/fill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Demo", body: "Body" }),
+    });
+    expect(unavailableRes.status).toBe(503);
+
+    // With mock desktop embedded adapter: opens platform, fills Bilibili fields, updates draft status
+    const openSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      url: "https://member.bilibili.com/platform/upload/video/frame",
+    });
+    const fillSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      titleFilled: true,
+      bodyFilled: true,
+      tagsFilled: 3,
+      coverInjected: true,
+      cover43Injected: true,
+      copyrightSet: true,
+      categorySelected: true,
+      submitted: false,
+      mediaInjected: 1,
+      url: "https://member.bilibili.com/platform/upload/video/frame",
+    });
+
+    const desktopApp = createApp(service, undefined, {
+      getState: () => ({ activePlatform: "bilibili", loadedPlatforms: ["bilibili"], meta: {} }),
+      openPlatform: openSpy,
+      checkAuth: vi.fn().mockResolvedValue({ ok: true, loggedIn: true, handle: "Leonhart" }),
+      fillDraft: fillSpy,
+    });
+
+    const desktopHealth = (await (await desktopApp.request("/api/health")).json()) as {
+      desktopEmbedded: boolean;
+    };
+    expect(desktopHealth.desktopEmbedded).toBe(true);
+
+    const { draft } = service.createDraft({
+      platform: "bilibili",
+      title: "FAST-LIO2 vs FAST-LIVO2",
+      body: "3DGS warehouse comparison",
+      tags: ["SLAM", "3DGS", "ROS2"],
+      mediaPaths: ["D:/video/demo.mp4"],
+    });
+
+    const wrongSession = await desktopApp.request("/api/desktop/embedded/bilibili/fill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draftId: draft.id, accountKey: "unrelated" }),
+    });
+    expect(wrongSession.status).toBe(400);
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(fillSpy).not.toHaveBeenCalled();
+
+    const fillRes = await desktopApp.request("/api/desktop/embedded/bilibili/fill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        draftId: draft.id,
+        coverPath: "D:/video/cover.png",
+        cover43Path: "D:/video/cover_43.png",
+        category: "知识 > 科学科普",
+        copyright: "original",
+      }),
+    });
+    expect(fillRes.status).toBe(200);
+    const fillJson = (await fillRes.json()) as {
+      ok: boolean;
+      tagsFilled: number;
+      coverInjected: boolean;
+      cover43Injected: boolean;
+      copyrightSet: boolean;
+      categorySelected: boolean;
+      mediaInjected: number;
+    };
+    expect(fillJson.ok).toBe(true);
+    expect(fillJson.mediaInjected).toBe(1);
+    expect(fillJson.tagsFilled).toBe(3);
+    expect(fillJson.coverInjected).toBe(true);
+    expect(fillJson.cover43Injected).toBe(true);
+    expect(fillJson.copyrightSet).toBe(true);
+    expect(fillJson.categorySelected).toBe(true);
+    expect(openSpy).toHaveBeenCalledWith("bilibili");
+    expect(fillSpy).toHaveBeenCalledWith(
+      "bilibili",
+      expect.objectContaining({
+        title: "FAST-LIO2 vs FAST-LIVO2",
+        mediaPaths: ["D:/video/demo.mp4"],
+        coverPath: "D:/video/cover.png",
+        cover43Path: "D:/video/cover_43.png",
+        category: "知识 > 科学科普",
+        copyright: "original",
+        autoSubmit: false,
+      })
+    );
+    expect(service.store.drafts.get(draft.id)?.status).toBe("draft_pushed");
+
+    await service.close();
+  });
+
+  it("exposes full embedded browser control, read, screenshot, interact, evaluate, and reply-comment endpoints", async () => {
+    const service = new SocialPilotService({
+      dbPath: ":memory:",
+      seedIfEmpty: true,
+      llmOptions: { mockMode: true },
+    });
+
+    const navigateSpy = vi.fn().mockReturnValue({ ok: true });
+    const reloadSpy = vi.fn().mockReturnValue({ ok: true });
+    const goBackSpy = vi.fn().mockReturnValue({ ok: true });
+    const goForwardSpy = vi.fn().mockReturnValue({ ok: true });
+    const zoomSpy = vi.fn().mockReturnValue({ ok: true, zoomFactor: 1.25, zoomMode: "manual" });
+    const hideSpy = vi.fn().mockReturnValue({ ok: true });
+    const hibernateSpy = vi.fn().mockReturnValue({ ok: true });
+    const readSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      url: "https://www.xiaohongshu.com/explore/demo",
+      title: "Demo Note",
+      text: "Hello world",
+      images: [{ src: "https://example.com/1.jpg", alt: "", width: 800, height: 600 }],
+      links: [],
+    });
+    const screenshotSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      format: "png",
+      mimeType: "image/png",
+      width: 1280,
+      height: 800,
+      byteLength: 4,
+      base64: "AAAA",
+    });
+    const interactSpy = vi.fn().mockResolvedValue({ ok: true, action: "scroll", scrollTop: 600 });
+    const evaluateSpy = vi.fn().mockResolvedValue({ ok: true, value: { count: 42 } });
+    const replySpy = vi.fn().mockResolvedValue({ ok: true, mode: "embedded_handoff" });
+
+    const app = createApp(service, undefined, {
+      getState: () => ({ activePlatform: "xiaohongshu", loadedPlatforms: ["xiaohongshu"], meta: {} }),
+      openPlatform: vi.fn().mockResolvedValue({ ok: true }),
+      checkAuth: vi.fn().mockResolvedValue({ ok: true, loggedIn: true }),
+      fillDraft: vi.fn().mockResolvedValue({ ok: true }),
+      navigate: navigateSpy,
+      reload: reloadSpy,
+      goBack: goBackSpy,
+      goForward: goForwardSpy,
+      setZoom: zoomSpy,
+      hide: hideSpy,
+      hibernate: hibernateSpy,
+      readPage: readSpy,
+      captureScreenshot: screenshotSpy,
+      interact: interactSpy,
+      evaluate: evaluateSpy,
+      replyComment: replySpy,
+    });
+
+    const post = (p: string, body?: unknown) =>
+      app.request(p, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+
+    expect((await post("/api/desktop/embedded/hide")).status).toBe(200);
+    expect(hideSpy).toHaveBeenCalledTimes(1);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/navigate", { url: "https://www.xiaohongshu.com/explore/demo" })).status).toBe(200);
+    expect(navigateSpy).toHaveBeenCalledWith("xiaohongshu", "https://www.xiaohongshu.com/explore/demo", undefined);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/reload")).status).toBe(200);
+    expect(reloadSpy).toHaveBeenCalledWith("xiaohongshu", undefined);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/go-back")).status).toBe(200);
+    expect(goBackSpy).toHaveBeenCalledWith("xiaohongshu", undefined);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/go-forward")).status).toBe(200);
+    expect(goForwardSpy).toHaveBeenCalledWith("xiaohongshu", undefined);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/zoom", { factor: 1.25 })).status).toBe(200);
+    expect(zoomSpy).toHaveBeenCalledWith("xiaohongshu", 1.25, undefined);
+
+    expect((await post("/api/desktop/embedded/xiaohongshu/hibernate")).status).toBe(200);
+    expect(hibernateSpy).toHaveBeenCalledWith("xiaohongshu", undefined);
+
+    const readRes = await post("/api/desktop/embedded/xiaohongshu/read", { includeInteractive: true });
+    expect(readRes.status).toBe(200);
+    expect(((await readRes.json()) as { title: string }).title).toBe("Demo Note");
+    expect(readSpy).toHaveBeenCalledWith("xiaohongshu", { includeInteractive: true }, undefined);
+
+    const shotRes = await post("/api/desktop/embedded/xiaohongshu/screenshot", { format: "png" });
+    expect(shotRes.status).toBe(200);
+    expect(((await shotRes.json()) as { base64: string }).base64).toBe("AAAA");
+
+    const interactRes = await post("/api/desktop/embedded/xiaohongshu/interact", { type: "scroll", deltaY: 600 });
+    expect(interactRes.status).toBe(200);
+    expect(interactSpy).toHaveBeenCalledWith("xiaohongshu", { type: "scroll", deltaY: 600 }, undefined);
+
+    const evalRes = await post("/api/desktop/embedded/xiaohongshu/evaluate", { script: "({ count: 42 })" });
+    expect(evalRes.status).toBe(200);
+    expect(((await evalRes.json()) as { value: { count: number } }).value.count).toBe(42);
+
+    const replyRes = await post("/api/desktop/embedded/xiaohongshu/reply-comment", {
+      externalPostId: "https://www.xiaohongshu.com/explore/demo",
+      replyText: "Thanks!",
+    });
+    expect(replyRes.status).toBe(200);
+    expect(replySpy).toHaveBeenCalledWith(
+      "xiaohongshu",
+      { externalPostId: "https://www.xiaohongshu.com/explore/demo", externalCommentId: undefined, authorName: undefined },
+      "Thanks!",
+      undefined
+    );
+
+    await service.close();
+  });
+
+  it("filters self-authored comments on ingest and purges existing self-authored entries", async () => {
+    const service = new SocialPilotService({
+      dbPath: ":memory:",
+      seedIfEmpty: true,
+      llmOptions: { mockMode: true },
+    });
+    const app = createApp(service);
+
+    service.upsertAccount({
+      id: "demo-bilibili",
+      platform: "bilibili",
+      handle: "Leonhart_999",
+      displayName: "Leonhart_999",
+      channel: "browser_bridge",
+    });
+
+    const selfRes = await app.request("/api/inbox/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accountId: "demo-bilibili",
+        platform: "bilibili",
+        externalCommentId: "ext-self-1",
+        externalPostId: "bv-1",
+        authorHandle: "@leonhart_999",
+        authorName: "Leonhart_999",
+        body: "我待会debug一下看看",
+      }),
+    });
+    expect(selfRes.status).toBe(200);
+    const selfJson = (await selfRes.json()) as { skipped: boolean; reason: string };
+    expect(selfJson.skipped).toBe(true);
+    expect(selfJson.reason).toBe("self_authored");
+    expect(service.listInboxComments({ platform: "bilibili" }).some((c) => c.externalCommentId === "ext-self-1")).toBe(
+      false
+    );
+
+    // Seed a legacy self-authored comment directly in store and verify purge cleans it up
+    const now = new Date().toISOString();
+    service.store.inboxComments.create({
+      id: "cmt-legacy-self",
+      accountId: "demo-bilibili",
+      platform: "bilibili",
+      externalCommentId: "ext-legacy-self",
+      externalPostId: "bv-1",
+      externalPostTitle: "Test",
+      authorHandle: "Leonhart_999",
+      authorName: "Leonhart_999",
+      body: "旧的本人回复",
+      category: "bug_report",
+      sentiment: "negative",
+      injectionRisk: false,
+      injectionReason: null,
+      suggestedReply: "Thanks!",
+      approvalTier: "L1_APPROVAL",
+      status: "reply_pending_approval",
+      repliedText: null,
+      repliedAt: null,
+      receivedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const removed = service.purgeSelfAuthoredComments();
+    expect(removed).toBe(1);
+    expect(service.store.inboxComments.get("cmt-legacy-self")).toBeUndefined();
+
+    await service.close();
+  });
+
+  it("purges demo records while preserving real user accounts and ensuring a default persona", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-purge-demo-"));
+    const dbPath = path.join(tmpDir, "test.sqlite");
+    try {
+      // Seed demo records first, then promote demo-bilibili to a real embedded-auth user account
+      const seeded = new SocialPilotService({
+        dbPath,
+        seedIfEmpty: true,
+        llmOptions: { mockMode: true },
+      });
+      seeded.reportEmbeddedAuth("demo-bilibili", { loggedIn: true, handle: "Leonhart_999" });
+      const realComment = seeded.ingestComment({
+        accountId: "demo-bilibili",
+        platform: "bilibili",
+        externalCommentId: "ext-real-1",
+        externalPostId: "bv-real-1",
+        authorHandle: "@fan_real",
+        authorName: "Real Fan",
+        body: "Great video!",
+      });
+      expect(realComment).not.toBeNull();
+      await seeded.close();
+
+      // Reopen in production mode (seedIfEmpty defaults to false) -> purgeDemoRecords() runs in constructor
+      const prod = new SocialPilotService({
+        dbPath,
+        llmOptions: { mockMode: true },
+      });
+      const accounts = prod.listAccounts();
+      expect(accounts.map((a) => a.id)).toEqual(["demo-bilibili"]);
+      expect(accounts[0]?.configJson.embeddedAuth).toBe(true);
+      expect(accounts[0]?.configJson.demo).toBeUndefined();
+
+      expect(prod.listDrafts().some((d) => d.id.startsWith("demo-draft-"))).toBe(false);
+      expect(prod.listApprovals().some((a) => a.id.startsWith("demo-draft-"))).toBe(false);
+      expect(prod.listInboxComments().map((c) => c.externalCommentId)).toEqual(["ext-real-1"]);
+      expect(prod.listPersonas().length).toBeGreaterThanOrEqual(1);
+
+      // Calling purgeDemoRecords() again is a safe no-op
+      expect(prod.purgeDemoRecords()).toBe(0);
+      await prod.close();
+
+      // Fresh production DB does not auto-seed demo accounts and ensures a default persona exists
+      const fresh = new SocialPilotService({
+        dbPath: ":memory:",
+        llmOptions: { mockMode: true },
+      });
+      expect(fresh.listAccounts()).toHaveLength(0);
+      expect(fresh.listPersonas()).toHaveLength(1);
+      expect(fresh.listPersonas()[0]?.isDefault).toBe(true);
+      await fresh.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("routes verifyAccount, syncCommentsForAccount, and approveAction through embeddedAdapter with accountKey", async () => {
+    const openPlatform = vi.fn().mockResolvedValue({
+      ok: true,
+      url: "https://member.bilibili.com/platform/upload/video/frame",
+    });
+    const checkAuth = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        loaded: true,
+        loggedIn: true,
+        handle: "Leonhart_999",
+        url: "https://member.bilibili.com/",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        loaded: false,
+        loggedIn: false,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        loaded: false,
+        loggedIn: false,
+      });
+    const fillDraft = vi.fn().mockResolvedValue({
+      ok: true,
+      titleFilled: true,
+      bodyFilled: true,
+      submitted: false,
+      url: "https://member.bilibili.com/platform/upload/video/frame",
+    });
+    const syncComments = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        comments: [
+          {
+            platform: "bilibili" as const,
+            externalCommentId: "emb-bili-1",
+            externalPostId: "https://www.bilibili.com/video/BV1test",
+            externalPostTitle: "Test Video",
+            authorHandle: "fan_01",
+            authorName: "Fan 01",
+            body: "Awesome walkthrough!",
+            receivedAt: new Date().toISOString(),
+          },
+          {
+            platform: "bilibili" as const,
+            externalCommentId: "emb-bili-self",
+            externalPostId: "https://www.bilibili.com/video/BV1test",
+            externalPostTitle: "Test Video",
+            authorHandle: "Leonhart_999",
+            authorName: "Leonhart_999",
+            body: "Self reply should be skipped",
+            receivedAt: new Date().toISOString(),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        comments: [],
+        error: "EMBEDDED_PAGE_NOT_OPEN",
+      });
+    const replyComment = vi.fn().mockResolvedValue({
+      ok: true,
+      mode: "embedded_handoff",
+      url: "https://www.bilibili.com/video/BV1test",
+    });
+
+    const embeddedAdapter = {
+      getState: () => ({ activePlatform: "bilibili", loadedPlatforms: ["bilibili"], meta: {} }),
+      openPlatform,
+      checkAuth,
+      fillDraft,
+      syncComments,
+      replyComment,
+    };
+
+    const service = new SocialPilotService({
+      dbPath: ":memory:",
+      seedIfEmpty: false,
+      llmOptions: { mockMode: true },
+      embeddedAdapter,
+    });
+    const app = createApp(service, undefined, embeddedAdapter);
+
+    // Account with isolated partition -> accountKey should be account.id
+    const isolatedAcc = service.upsertAccount({
+      id: "acc-bili-alt",
+      platform: "bilibili",
+      handle: "bilibili",
+      displayName: "Bilibili Alt",
+      channel: "browser_bridge",
+      configJson: { isolatedPartition: true },
+    });
+
+    // Account without isolated partition -> accountKey should be "default"
+    const defaultAcc = service.upsertAccount({
+      id: "acc-zhihu-main",
+      platform: "zhihu",
+      handle: "zhihu_main",
+      displayName: "Zhihu Main",
+      channel: "browser_bridge",
+      configJson: {},
+    });
+
+    // 1. verifyAccount routes through embeddedAdapter with isolated accountKey
+    const verifyOk = await service.verifyAccount(isolatedAcc.id);
+    expect(verifyOk.ok).toBe(true);
+    expect(verifyOk.status).toBe("connected");
+    expect(verifyOk.account.handle).toBe("Leonhart_999");
+    expect(verifyOk.account.lastError).toBeNull();
+    expect(checkAuth).toHaveBeenNthCalledWith(1, "bilibili", "acc-bili-alt");
+
+    // 2. verifyAccount when page not open but embeddedAuth=true preserves connected session
+    const verifyPreserved = await service.verifyAccount(isolatedAcc.id);
+    expect(verifyPreserved.ok).toBe(true);
+    expect(verifyPreserved.status).toBe("connected");
+    expect(verifyPreserved.message).toBe("Embedded session verified");
+    expect(checkAuth).toHaveBeenNthCalledWith(2, "bilibili", "acc-bili-alt");
+
+    // 3. verifyAccount when page not open and no embeddedAuth returns EMBEDDED_PAGE_NOT_OPEN without Chrome extension error
+    const verifyNotOpen = await service.verifyAccount(defaultAcc.id);
+    expect(verifyNotOpen.ok).toBe(false);
+    expect(verifyNotOpen.message).toBe("EMBEDDED_PAGE_NOT_OPEN");
+    expect(service.store.accounts.get(defaultAcc.id)?.lastError).toBeNull();
+    expect(checkAuth).toHaveBeenNthCalledWith(3, "zhihu", "default");
+
+    // 4. syncCommentsForAccount routes through embeddedAdapter, skips self-authored, and HTTP returns 422 on error
+    const syncOkRes = await app.request(`/api/accounts/${isolatedAcc.id}/sync-comments`, {
+      method: "POST",
+    });
+    expect(syncOkRes.status).toBe(200);
+    const syncOkData = (await syncOkRes.json()) as { synced: number };
+    expect(syncOkData.synced).toBe(1);
+    expect(syncComments).toHaveBeenNthCalledWith(1, "bilibili", "acc-bili-alt");
+
+    const syncErrRes = await app.request(`/api/accounts/${defaultAcc.id}/sync-comments`, {
+      method: "POST",
+    });
+    expect(syncErrRes.status).toBe(422);
+    const syncErrData = (await syncErrRes.json()) as { synced: number; error: string };
+    expect(syncErrData.synced).toBe(0);
+    expect(syncErrData.error).toBe("EMBEDDED_PAGE_NOT_OPEN");
+    expect(syncComments).toHaveBeenNthCalledWith(2, "zhihu", "default");
+
+    // 5. approveAction(publish_post) routes through embeddedAdapter.openPlatform + fillDraft
+    const { draft, approval: postApproval } = service.createDraft({
+      platform: "bilibili",
+      accountId: isolatedAcc.id,
+      title: "Embedded Publish Test",
+      body: "Body text for embedded browser routing.",
+      tags: ["ROS2"],
+      mediaPaths: ["D:/video/demo.mp4"],
+    });
+    const postExec = await service.approveAction(postApproval!.id, "Ship via embedded");
+    expect(postExec.ok).toBe(true);
+    expect(postExec.approval.status).toBe("executed");
+    expect(postExec.result).toEqual({
+      ok: true,
+      mode: "embedded_browser",
+      externalUrl: "https://member.bilibili.com/platform/upload/video/frame",
+    });
+    expect(openPlatform).toHaveBeenCalledWith("bilibili", undefined, "acc-bili-alt");
+    expect(fillDraft).toHaveBeenCalledWith(
+      "bilibili",
+      {
+        title: "Embedded Publish Test",
+        body: "Body text for embedded browser routing.",
+        tags: ["ROS2"],
+        mediaPaths: ["D:/video/demo.mp4"],
+        autoSubmit: false,
+      },
+      "acc-bili-alt"
+    );
+    expect(service.store.drafts.get(draft.id)?.status).toBe("draft_pushed");
+
+    // 6. approveAction(reply_comment) routes through embeddedAdapter.replyComment
+    const syncedComment = service.listInboxComments({ platform: "bilibili" })[0]!;
+    service.updateInboxComment(syncedComment.id, { manualReply: "Thanks for watching!" });
+    const replyApproval = service
+      .listApprovals("pending")
+      .find((a) => a.actionType === "reply_comment" && a.targetId === syncedComment.id)!;
+    const replyExec = await service.approveAction(replyApproval.id, "Reply via embedded");
+    expect(replyExec.ok).toBe(true);
+    expect(replyExec.approval.status).toBe("executed");
+    expect(replyExec.result).toEqual({
+      ok: true,
+      mode: "embedded_browser",
+      externalUrl: "https://www.bilibili.com/video/BV1test",
+    });
+    expect(replyComment).toHaveBeenCalledWith(
+      "bilibili",
+      {
+        externalPostId: "https://www.bilibili.com/video/BV1test",
+        externalCommentId: "emb-bili-1",
+        authorName: "Fan 01",
+      },
+      "Thanks for watching!",
+      "acc-bili-alt"
+    );
+    expect(service.store.inboxComments.get(syncedComment.id)).toMatchObject({
+      status: "reply_handoff", repliedText: null, repliedAt: null, suggestedReply: "Thanks for watching!",
+    });
+    expect(service.store.drafts.get(draft.id)?.publishedAt).toBeNull();
+    expect(replyExec.approval.payloadJson.handoff).toBe(true);
+    const queued = service.updateInboxComment(syncedComment.id, { manualReply: "Revised", status: "replied" });
+    expect(queued.status).toBe("reply_pending_approval");
+    service.updateInboxComment(syncedComment.id, { status: "replied" });
+    expect(service.listApprovals("pending").some(a => a.targetId === syncedComment.id)).toBe(false);
+
+    // 7. Desktop embedded HTTP endpoints forward accountKey
+    syncComments.mockResolvedValueOnce({ ok: true, comments: [] });
+    const desktopSyncRes = await app.request(
+      "/api/desktop/embedded/bilibili/sync-comments?accountKey=acc-bili-alt",
+      { method: "POST" }
+    );
+    expect(desktopSyncRes.status).toBe(200);
+    expect(syncComments).toHaveBeenNthCalledWith(3, "bilibili", "acc-bili-alt");
+
+    checkAuth.mockResolvedValueOnce({ ok: true, loaded: true, loggedIn: true, handle: "Leonhart_999" });
+    const desktopAuthRes = await app.request("/api/desktop/embedded/bilibili/check-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountKey: "acc-bili-alt" }),
+    });
+    expect(desktopAuthRes.status).toBe(200);
+    expect(checkAuth).toHaveBeenNthCalledWith(4, "bilibili", "acc-bili-alt");
 
     await service.close();
   });

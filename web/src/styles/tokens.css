@@ -1,0 +1,193 @@
+/* --------------------------------------------------------------------------
+   1. Theme Tokens (Light & Dark) — >= 4.5:1 WCAG AA Contrast
+   -------------------------------------------------------------------------- */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* CC Switch v7 opaque layered surface tokens */
+  --bg-app: #ffffff;
+  --bg-sidebar: #f5f5f7;
+  --bg-subtle: #efeff2;
+  --bg-selected: #e4e4ea;
+  --bg-card: #ffffff;
+  --border: #e4e4ea;
+  --border-subtle: #e4e4ea;
+  --border-strong: #cfcfd6;
+  --text-1: #18181b;
+  --text-2: #52525b;
+  --text-3: #65656e;
+  --overlay: rgba(9, 9, 11, 0.36);
+  --control-off: #888890;
+
+  /* Backward-compatible surface & text aliases */
+  --bg-canvas: var(--bg-app);
+  --bg-toolbar: var(--bg-sidebar);
+  --bg-surface: var(--bg-card);
+  --bg-surface-subtle: var(--bg-subtle);
+  --bg-hover: rgba(24, 24, 27, 0.045);
+  --bg-active-pill: var(--bg-card);
+  --bg-segment-track: var(--bg-subtle);
+  --text: var(--text-1);
+  --text-primary: var(--text-1);
+  --text-secondary: var(--text-2);
+  --text-muted: var(--text-3);
+
+  /* Accent & semantic tokens */
+  --accent: #0066cc;
+  --accent-hover: #0052a3;
+  --accent-soft: #eaf3ff;
+  --accent-text: #005bb5;
+  --accent-on: #ffffff;
+
+  --ok: #16a34a;
+  --ok-soft: #e8f7ee;
+  --ok-text: #007634;
+  --warn: #d97706;
+  --warn-soft: #fef3c7;
+  --warn-text: #92400e;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --danger-text: #b91c1c;
+
+  /* Platform X adaptive tokens */
+  --platform-x-fg: #111827;
+  --platform-x-tint: rgba(17, 24, 39, 0.08);
+
+  /* Chart & heatmap scale */
+  --chart-1: #0891b2;
+  --heat-0: var(--bg-subtle);
+  --heat-1: color-mix(in srgb, var(--chart-1) 28%, var(--bg-subtle));
+  --heat-2: color-mix(in srgb, var(--chart-1) 56%, var(--bg-subtle));
+  --heat-3: var(--chart-1);
+  --heat-4: #0e7490;
+
+  /* Focus, elevation & radii */
+  --focus-ring: rgba(0, 102, 204, 0.35);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 20px 40px rgba(16, 24, 40, 0.16), 0 4px 12px rgba(16, 24, 40, 0.08);
+  --shadow-card: var(--shadow-sm);
+  --shadow-pill: 0 1px 2px rgba(16, 24, 40, 0.08), 0 0 0 1px rgba(16, 24, 40, 0.04);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* CC Switch v7 dark opaque layered surface tokens */
+  --bg-app: #1c1c1e;
+  --bg-sidebar: #161618;
+  --bg-subtle: #26262a;
+  --bg-selected: #313136;
+  --bg-card: #2e2e33;
+  --border: #38383f;
+  --border-subtle: #38383f;
+  --border-strong: #4a4a52;
+  --text-1: #e4e4e7;
+  --text-2: #ababb3;
+  --text-3: #9a9aa2;
+  --overlay: rgba(0, 0, 0, 0.58);
+  --control-off: #6f6f77;
+
+  /* Backward-compatible surface & text aliases */
+  --bg-canvas: var(--bg-app);
+  --bg-toolbar: var(--bg-sidebar);
+  --bg-surface: var(--bg-card);
+  --bg-surface-subtle: var(--bg-subtle);
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active-pill: var(--bg-selected);
+  --bg-segment-track: var(--bg-subtle);
+  --text: var(--text-1);
+  --text-primary: var(--text-1);
+  --text-secondary: var(--text-2);
+  --text-muted: var(--text-3);
+
+  /* Accent & semantic tokens (AA contrast on dark surfaces) */
+  --accent: #1d75d8;
+  --accent-hover: #2c86eb;
+  --accent-soft: rgba(74, 143, 217, 0.16);
+  --accent-text: #8cc4ff;
+  --accent-on: #ffffff;
+
+  --ok: #4ade80;
+  --ok-soft: #0f2b1a;
+  --ok-text: #6ee7b7;
+  --warn: #fbbf24;
+  --warn-soft: #33260a;
+  --warn-text: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: #3a1414;
+  --danger-text: #fca5a5;
+
+  /* Platform X adaptive tokens */
+  --platform-x-fg: #f5f5f7;
+  --platform-x-tint: rgba(255, 255, 255, 0.12);
+
+  /* Chart & heatmap scale */
+  --chart-1: #38bdf8;
+  --heat-0: var(--bg-subtle);
+  --heat-1: color-mix(in srgb, var(--chart-1) 28%, var(--bg-subtle));
+  --heat-2: color-mix(in srgb, var(--chart-1) 52%, var(--bg-subtle));
+  --heat-3: color-mix(in srgb, var(--chart-1) 76%, var(--bg-subtle));
+  --heat-4: var(--chart-1);
+
+  /* Focus & elevation */
+  --focus-ring: rgba(96, 165, 250, 0.45);
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 20px 40px rgba(0, 0, 0, 0.56), 0 4px 12px rgba(0, 0, 0, 0.42);
+  --shadow-card: var(--shadow-sm);
+  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* --------------------------------------------------------------------------
+   2. Density Modes (Compact Default vs. Comfortable)
+   -------------------------------------------------------------------------- */
+
+:root,
+[data-density="compact"] {
+  --fs-badge: 11px;
+  --fs-caption: 12px;
+  --fs-body: 13px;
+  --fs-strong: 14px;
+  --fs-section: 15px;
+  --fs-title: 16px;
+  --fs-page: 19px;
+
+  --h-control: 32px;
+  --h-control-sm: 28px;
+  --h-nav-row: 30px;
+  --h-card: 58px;
+  --card-py: 12px;
+  --card-px: 14px;
+  --space-gap: 12px;
+  --space-stack: 14px;
+  --space-main-y: 18px;
+  --space-main-x: 24px;
+}
+
+[data-density="comfortable"] {
+  --fs-badge: 12px;
+  --fs-caption: 13px;
+  --fs-body: 14px;
+  --fs-strong: 15px;
+  --fs-section: 16px;
+  --fs-title: 18px;
+  --fs-page: 21px;
+
+  --h-control: 36px;
+  --h-control-sm: 32px;
+  --h-nav-row: 34px;
+  --h-card: 68px;
+  --card-py: 16px;
+  --card-px: 18px;
+  --space-gap: 16px;
+  --space-stack: 18px;
+  --space-main-y: 24px;
+  --space-main-x: 30px;
+}
