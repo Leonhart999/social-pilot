@@ -151,7 +151,7 @@ function bridgeResult(res: { ok: boolean; data: unknown }) {
 export function createSocialPilotMcpServer(service: SocialPilotService): McpServer {
   const server = new McpServer({
     name: "social-pilot",
-    version: "0.2.0",
+    version: "0.3.0",
   });
 
   server.tool(

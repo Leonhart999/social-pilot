@@ -8,7 +8,7 @@ export function registerWorkspaceRoutes(app: Hono, service: SocialPilotService, 
     c.json({
       ok: true,
       service: "social-pilot",
-      version: "0.2.0",
+      version: "0.3.0",
       desktopEmbedded: Boolean(embeddedAdapter),
       timestamp: new Date().toISOString(),
     })

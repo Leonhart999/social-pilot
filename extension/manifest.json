@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SocialPilot Local Bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Share selected tabs with local SocialPilot for comment sync and draft filling. You review and submit on the platform.",
   "permissions": [
     "alarms",

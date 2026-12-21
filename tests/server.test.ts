@@ -365,7 +365,7 @@ describe("SocialPilot End-to-End API & Approval Flow", () => {
       auditCount: number;
       summary: { accountsTotal: number };
     };
-    expect(exported.version).toBe("0.2.0");
+    expect(exported.version).toBe("0.3.0");
     const exportedAcc = exported.accounts.find((a) => a.id === createdAcc.id);
     expect(exportedAcc?.configJson.apiKey).toBe("***");
     expect(exportedAcc?.configJson.appSecret).toBe("***");

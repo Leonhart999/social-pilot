@@ -95,7 +95,7 @@ npm start
 npm run desktop:build
 ```
 
-The portable executable is generated at `release/SocialPilot-0.2.0-portable.exe` (with the unpacked directory at `release/win-unpacked/SocialPilot.exe`). When packaged, SQLite data is stored under `%APPDATA%/SocialPilot/data/social-pilot.sqlite` (override with `SOCIAL_PILOT_DB`), and closing the window minimizes SocialPilot to the system tray so the local WebSocket bridge (`ws://127.0.0.1:4318/bridge`) stays online for the browser extension.
+The portable executable is generated at `release/SocialPilot-0.3.0-portable.exe` (with the unpacked directory at `release/win-unpacked/SocialPilot.exe`). When packaged, SQLite data is stored under `%APPDATA%/SocialPilot/data/social-pilot.sqlite` (override with `SOCIAL_PILOT_DB`), and closing the window minimizes SocialPilot to the system tray so the local WebSocket bridge (`ws://127.0.0.1:4318/bridge`) stays online for the browser extension.
 
 ## Loading the Chrome / Edge Extension
 

@@ -87,7 +87,7 @@ export function exportWorkspace(service: SocialPilotService) {
   }));
   return {
     exportedAt: new Date().toISOString(),
-    version: "0.2.0",
+    version: "0.3.0",
     accounts,
     personas: service.store.personas.list(),
     drafts: service.store.drafts.list(),
