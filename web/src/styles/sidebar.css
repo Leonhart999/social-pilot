@@ -31,16 +31,159 @@
   gap: 2px;
 }
 
+.cc-sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 6px 10px;
+}
+
 .cc-sidebar-section-label {
   font-size: var(--fs-badge);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-3);
-  padding: 4px 10px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cc-sidebar-section-reset {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-xs, 6px);
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cc-sidebar-section-reset:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.cc-sidebar-platform-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+
+.cc-sidebar-platform-row.is-dragging {
+  opacity: 0.4;
+}
+
+.cc-sidebar-platform-row.drop-before::before,
+.cc-sidebar-platform-row.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cc-sidebar-platform-row.drop-before::before {
+  top: -1px;
+}
+
+.cc-sidebar-platform-row.drop-after::after {
+  bottom: -1px;
+}
+
+.cc-sidebar-hide-btn,
+.cc-sidebar-unhide-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-xs, 6px);
+  background: transparent;
+  color: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.cc-sidebar-platform-row:hover .cc-sidebar-hide-btn,
+.cc-sidebar-platform-row:focus-within .cc-sidebar-hide-btn,
+.cc-sidebar-platform-row:hover .cc-sidebar-unhide-btn,
+.cc-sidebar-platform-row:focus-within .cc-sidebar-unhide-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cc-sidebar-platform-row:hover .cc-sidebar-dot,
+.cc-sidebar-platform-row:focus-within .cc-sidebar-dot {
+  opacity: 0;
+}
+
+.cc-sidebar-hide-btn:hover,
+.cc-sidebar-unhide-btn:hover {
+  background: var(--bg-selected);
+  color: var(--text-1);
+}
+
+.cc-sidebar-hidden-group {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-sidebar-hidden-toggle {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cc-sidebar-hidden-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+.cc-sidebar-hidden-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-sidebar-platform-row.is-hidden-item .cc-sidebar-item {
+  opacity: 0.56;
+}
+
+.cc-sidebar-platform-row.is-hidden-item:hover .cc-sidebar-item {
+  opacity: 0.9;
 }
 
 .cc-sidebar-tools {
@@ -219,11 +362,19 @@
   white-space: nowrap;
 }
 
+.cc-sidebar.collapsed .cc-sidebar-section-header,
 .cc-sidebar.collapsed .cc-sidebar-section-label,
 .cc-sidebar.collapsed .cc-sidebar-label,
 .cc-sidebar.collapsed .cc-sidebar-badge,
-.cc-sidebar.collapsed .cc-sidebar-footer-label {
+.cc-sidebar.collapsed .cc-sidebar-footer-label,
+.cc-sidebar.collapsed .cc-sidebar-hide-btn,
+.cc-sidebar.collapsed .cc-sidebar-hidden-group {
   display: none;
+}
+
+.cc-sidebar.collapsed .cc-sidebar-platform-row:hover .cc-sidebar-dot,
+.cc-sidebar.collapsed .cc-sidebar-platform-row:focus-within .cc-sidebar-dot {
+  opacity: 1;
 }
 
 .cc-sidebar.collapsed .cc-sidebar-item {
@@ -272,6 +423,18 @@
   .cc-sidebar.mobile-open {
     transform: translateX(0);
     visibility: visible;
+  }
+
+  .cc-sidebar.collapsed.mobile-open .cc-sidebar-section-header {
+    display: flex;
+  }
+
+  .cc-sidebar.collapsed.mobile-open .cc-sidebar-hidden-group {
+    display: flex;
+  }
+
+  .cc-sidebar.collapsed.mobile-open .cc-sidebar-hide-btn {
+    display: inline-flex;
   }
 
   .cc-sidebar.collapsed.mobile-open .cc-sidebar-section-label,

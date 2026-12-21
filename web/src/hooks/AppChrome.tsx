@@ -8,6 +8,7 @@ import type { useWorkspaceData } from "./useWorkspaceData";
 import type { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 import type { useWorkspaceCommands } from "./useWorkspaceCommands";
 import type { usePlatformAccounts } from "./usePlatformAccounts";
+import { ProPlatformList } from "./ProPlatformList";
 
 export function AppToolbar({ preferences, desktop, data, navigation, commands }: {
   preferences: ReturnType<typeof useAppPreferences>;
@@ -266,44 +267,15 @@ export function AppSidebar({ preferences, data, platforms, navigation, commands 
           aria-label={t.sidebarPlatforms}
         >
         {/* Top-left: Scrollable Platform List */}
-        <div className="cc-sidebar-platforms">
-          <div className="cc-sidebar-section-label">{t.sidebarPlatforms}</div>
-          {SIDEBAR_PLATFORMS.map((pid) => {
-            const meta = PLATFORM_META[pid];
-            const pText = t.platforms[pid];
-            const platformList = accountsByPlatform.get(pid) ?? [];
-            const hasRealConnected = platformList.some(
-              (a) => !isDemoAccount(a) && a.status === "connected"
-            );
-            const isSelected = view.kind === "platform" && view.platform === pid;
-            const brandColor =
-              pid === "x" && resolvedTheme === "dark" ? "#f5f5f7" : meta.accent;
-
-            return (
-              <button
-                key={pid}
-                type="button"
-                className={`cc-sidebar-item ${isSelected ? "active" : ""}`}
-                title={pText.name}
-                aria-label={pText.name}
-                onClick={() => navigatePlatform(pid)}
-              >
-                <span className="cc-sidebar-item-left">
-                  <span className="cc-sidebar-icon" style={{ color: brandColor }}>
-                    <PlatformIcon platform={pid} size={17} />
-                  </span>
-                  <span className="cc-sidebar-label">{pText.name}</span>
-                </span>
-                {hasRealConnected && (
-                  <span
-                    className="cc-sidebar-dot ok"
-                    title={isZh ? "已连接真实账号" : "Connected"}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <ProPlatformList
+          isZh={isZh}
+          resolvedTheme={resolvedTheme}
+          t={t}
+          platforms={SIDEBAR_PLATFORMS}
+          accountsByPlatform={accountsByPlatform}
+          selectedPlatform={view.kind === "platform" ? view.platform : null}
+          onSelectPlatform={navigatePlatform}
+        />
 
         {/* Bottom-left: Software Tools */}
         <div className="cc-sidebar-tools">
